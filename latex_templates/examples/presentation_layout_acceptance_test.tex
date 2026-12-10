@@ -74,4 +74,38 @@ Body.
 \item Second step.
 \end{enumerate}
 \end{frame}
+% 11-15: teaching roles on evidenceslide (frame 3 is the default claim role).
+% A question is answered on the very next frame, by an answer or consequence.
+\begin{frame}
+\begin{evidenceslide}[role=question]{Which input changed?}
+\begin{tabular}{ll}
+Run & Distinct names\\
+Baseline & 2\\
+Edited & 2
+\end{tabular}
+\end{evidenceslide}
+\end{frame}
+\begin{frame}
+\begin{evidenceslide}[role=answer]{Only the edited close changed the output}
+\begin{tabular}{ll}
+Run & Matches baseline\\
+Edited & No
+\end{tabular}
+\end{evidenceslide}
+\end{frame}
+\begin{frame}
+\begin{evidenceslide}[role=worked]{Sort and deduplicate before comparing}
+Step one, then step two.
+\end{evidenceslide}
+\end{frame}
+\begin{frame}
+\begin{evidenceslide}[role=question]{What changes on a retry?}
+The retry case.
+\end{evidenceslide}
+\end{frame}
+\begin{frame}
+\begin{evidenceslide}[role=consequence]{What does the wrong rule cost?}
+The measured cost.
+\end{evidenceslide}
+\end{frame}
 \end{document}

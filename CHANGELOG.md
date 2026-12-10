@@ -7,6 +7,18 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- `evidenceslide` takes a teaching role:
+  `\begin{evidenceslide}[role=question]{…}`. The roles are `claim` (the
+  default, unchanged), `question`, `answer`, `worked` and `consequence`.
+  The role sets the header kicker and the label above the visual; the
+  layout is the same for every role.
+  - A `question` frame must be followed directly by an `answer` or
+    `consequence` frame, or the build stops with
+    `PRESENTATION_QUESTION_UNANSWERED`. An `answer` frame that does not
+    follow a question stops with `PRESENTATION_ANSWER_WITHOUT_QUESTION`.
+  - A `claim` headline ending in `?` logs the advisory
+    `PRESENTATION_CLAIM_IS_QUESTION`. Existing decks still build; pick a
+    role for each such slide to clear it.
 - Quiz primitives (`latex_templates/reportkit-quiz.sty`): `\quiztf` true/false
   items to circle, a `quizmc` multiple-choice environment, and an `answers`
   option that turns the same source into an answer key. Worked example in

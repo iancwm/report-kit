@@ -268,24 +268,124 @@
   \makebox[5mm][l]{\color{Accent}\textbullet}#1\par\vspace{1.2mm}%
 }
 
+% Teaching roles: each role names the header kicker and the label above the
+% visual. The layout is the same for every role.
+\pgfkeys{
+  /reportkit/evidenceslide/.is family,
+  /reportkit/evidenceslide/.cd,
+  role/.store in=\rkpresentation@evidencerole,
+}
+\newcommand{\rkpresentation@evidencerole}{claim}
+\newcommand{\rkpresentation@evidencelabel}{}
+\newcommand{\rkpresentation@role@claim}{{Claim}{Evidence}}
+\newcommand{\rkpresentation@role@question}{{Question}{Case}}
+\newcommand{\rkpresentation@role@answer}{{Answer}{Check}}
+\newcommand{\rkpresentation@role@worked}{{Worked example}{Steps}}
+\newcommand{\rkpresentation@role@consequence}{{Consequence}{Evidence}}
+\newcommand{\rkpresentation@setrolelabels}[2]{%
+  \def\rkpresentation@kicker{#1}\def\rkpresentation@evidencelabel{#2}}
+% Question-answer pairing. A question frame records its frame number; the
+% next frame must be an answer or consequence evidenceslide, which clears it.
+% Checked when a later frame ships out and at the end of the document, so no
+% other composition needs to know about questions.
+\newif\ifrkpresentation@questionpending
+\newif\ifrkpresentation@answers
+\newif\ifrkpresentation@resolved
+\newcount\rkpresentation@questionframe
+\newcommand{\rkpresentation@unanswered}{%
+  \global\rkpresentation@questionpendingfalse
+  \PackageError{reportkit-presentation}{PRESENTATION_QUESTION_UNANSWERED}{%
+    The question on frame \the\rkpresentation@questionframe\space is not
+    answered on the next frame. Follow it with an evidenceslide with
+    role=answer or role=consequence, or use another role if the slide shows
+    its own answer.}%
+}
+\AddToHook{shipout/before}{%
+  \ifrkpresentation@questionpending
+    \ifnum\value{framenumber}>\rkpresentation@questionframe\relax
+      \rkpresentation@unanswered
+    \fi
+  \fi
+}
+\AtEndDocument{%
+  \ifrkpresentation@questionpending\rkpresentation@unanswered\fi
+}
+\ExplSyntaxOn
+% #1 headline; #2 if its last non-space token is ?, else #3.
+\cs_new:Npn \rkpresentation@ifquestionmark #1
+  { \str_if_eq:eeTF { \tl_item:nn {#1} { -1 } } { ? } }
+\ExplSyntaxOff
+\newcommand{\rkpresentation@checkrole}[1]{%
+  \def\rkpresentation@tmp{claim}%
+  \ifx\rkpresentation@evidencerole\rkpresentation@tmp
+    \rkpresentation@ifquestionmark{#1}{%
+      \PackageWarning{reportkit-presentation}{PRESENTATION_CLAIM_IS_QUESTION: the claim headline is a question. Use role=question if the next frame answers it, or role=consequence if the visual answers it}}{}%
+  \fi
+  \def\rkpresentation@tmp{question}%
+  \ifx\rkpresentation@evidencerole\rkpresentation@tmp
+    \rkpresentation@ifquestionmark{#1}{}{%
+      \PackageWarning{reportkit-presentation}{PRESENTATION_QUESTION_NOT_PHRASED: a question headline should end with a question mark}}%
+    \ifrkpresentation@questionpending
+      \ifnum\value{framenumber}>\rkpresentation@questionframe\relax
+        \rkpresentation@unanswered
+      \fi
+    \fi
+    \global\rkpresentation@questionframe=\value{framenumber}\relax
+    \global\rkpresentation@questionpendingtrue
+  \else
+    \rkpresentation@answersfalse
+    \def\rkpresentation@tmp{answer}%
+    \ifx\rkpresentation@evidencerole\rkpresentation@tmp\rkpresentation@answerstrue\fi
+    \def\rkpresentation@tmp{consequence}%
+    \ifx\rkpresentation@evidencerole\rkpresentation@tmp\rkpresentation@answerstrue\fi
+    \rkpresentation@resolvedfalse
+    \ifrkpresentation@answers
+      \ifrkpresentation@questionpending
+        \ifnum\value{framenumber}=\numexpr\rkpresentation@questionframe+1\relax
+          \global\rkpresentation@questionpendingfalse
+          \rkpresentation@resolvedtrue
+        \fi
+      \fi
+    \fi
+    \def\rkpresentation@tmp{answer}%
+    \ifx\rkpresentation@evidencerole\rkpresentation@tmp
+      \ifrkpresentation@resolved\else
+        \PackageError{reportkit-presentation}{PRESENTATION_ANSWER_WITHOUT_QUESTION}{%
+          An evidenceslide with role=answer must directly follow a frame with
+          role=question. Use role=worked or role=claim otherwise.}%
+      \fi
+    \fi
+  \fi
+}
 % <reportkit-contract>
-% {"kind":"composition","description":"Evidenceslide","arguments":[{"name":"claim","type":"text","description":"The claim; content is the supporting evidence, visually separated from it."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_claim_header","description":"The claim uses the assertion header (kicker Claim, standard or compact fit); a claim that fits neither emits PRESENTATION_ASSERTION_TOO_LONG."}],"example":"\\begin{frame}\n\\begin{evidenceslide}{Example}\nExample content.\n\\end{evidenceslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
+% {"kind":"composition","description":"Evidenceslide","arguments":[{"name":"options","type":"options","description":"Optional key list; role=claim (default), question, answer, worked, or consequence. The role sets the header kicker and the label above the visual."},{"name":"headline","type":"text","description":"The claim, question, or instruction; content is the visual, separated from it by a rule and the role's label."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_claim_header","description":"The headline uses the assertion header (kicker from the role, standard or compact fit); a headline that fits neither emits PRESENTATION_ASSERTION_TOO_LONG."},{"code":"role_vocabulary","description":"role is one of claim (Claim/Evidence), question (Question/Case), answer (Answer/Check), worked (Worked example/Steps), consequence (Consequence/Evidence); any other value emits PRESENTATION_EVIDENCE_ROLE."},{"code":"question_answered_next_frame","description":"A question frame withholds its answer, and the very next frame must be an evidenceslide with role=answer or role=consequence; otherwise PRESENTATION_QUESTION_UNANSWERED. An answer frame that does not directly follow a question emits PRESENTATION_ANSWER_WITHOUT_QUESTION."},{"code":"role_wording","description":"Advisories: a claim headline ending in ? emits PRESENTATION_CLAIM_IS_QUESTION; a question headline not ending in ? emits PRESENTATION_QUESTION_NOT_PHRASED."}],"example":"\\begin{frame}\n\\begin{evidenceslide}[role=question]{Which input changed?}\nThe case, without its answer.\n\\end{evidenceslide}\n\\end{frame}\n\\begin{frame}\n\\begin{evidenceslide}[role=answer]{Only the edited close changed the output}\nThe resolved case.\n\\end{evidenceslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
-\NewDocumentEnvironment{evidenceslide}{m}{%
+\NewDocumentEnvironment{evidenceslide}{O{} m}{%
   \RKTokPresentationSurface{content}%
-  % A claim is a working-slide assertion, not a hero message: it uses the
-  % same bounded header as assertionslide, with Claim as the kicker.
-  \def\rkpresentation@kicker{Claim}%
-  \rkpresentation@fitassertion{#1}{}%
-  \rkpresentation@placeheader{#1}{}%
-  % Rule and EVIDENCE label as one fixed-height block: no paragraph skips,
-  % so the evidence canvas starts at the same y on every claim/evidence frame.
+  \pgfkeys{/reportkit/evidenceslide/.cd,role=claim,#1}%
+  \ifcsname rkpresentation@role@\rkpresentation@evidencerole\endcsname
+    \expandafter\expandafter\expandafter\rkpresentation@setrolelabels
+      \csname rkpresentation@role@\rkpresentation@evidencerole\endcsname
+  \else
+    \PackageError{reportkit-presentation}{PRESENTATION_EVIDENCE_ROLE}{%
+      evidenceslide role must be claim, question, answer, worked, or
+      consequence.}%
+    \def\rkpresentation@evidencerole{claim}%
+    \rkpresentation@setrolelabels{Claim}{Evidence}%
+  \fi
+  \rkpresentation@checkrole{#2}%
+  % The headline is a working-slide assertion, not a hero message: it uses
+  % the same bounded header as assertionslide, with the role as the kicker.
+  \rkpresentation@fitassertion{#2}{}%
+  \rkpresentation@placeheader{#2}{}%
+  % Rule and role label as one fixed-height block: no paragraph skips, so the
+  % visual starts at the same y on every evidence frame, whatever the role.
   \nointerlineskip
   \vbox{%
     \hsize=\linewidth\parindent=0pt\parskip=0pt
     {\color{Hairline}\hrule height\RKTokPresentationRuleWidth}%
     \vskip 3mm
-    {\sffamily\RKTokPresentationKickerFont\bfseries\color{Accent}\MakeUppercase{Evidence}\par}%
+    {\sffamily\RKTokPresentationKickerFont\bfseries\color{Accent}\MakeUppercase{\rkpresentation@evidencelabel}\par}%
   }%
   \nointerlineskip
   \vskip\dimexpr2mm-\parskip\relax

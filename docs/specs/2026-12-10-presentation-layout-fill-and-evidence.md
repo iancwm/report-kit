@@ -1,6 +1,6 @@
 # Presentation layout: frame fill, equal cards, and evidence furniture
 
-**Status:** Phases 1–2 implemented (header origin and top anchoring; run-in caption, references and lists); phases 3–7 proposed (phase 3, slide roles, added after phase 2; see D9, §5.8)
+**Status:** Phases 1–3 implemented (header origin and top anchoring; run-in caption, references and lists; teaching roles, see D9 and §5.8); phases 4–7 proposed
 **Date:** 2026-12-10
 **Scope:** `presentation` structure; `executive` slides adapter (tokens are
 mirrored in `venture` so the shared token contract stays complete)
@@ -536,6 +536,7 @@ Each phase is shippable alone with its tests. Run one phase per session.
 3. **Teaching roles on `evidenceslide`** (§5.8): AC12. Added after
    phase 2 because the course decks need it most and it is small: labels,
    one pairing flag, two advisories. It does not touch spacing.
+   *Done; see Appendix F.*
 4. **Equal-height cards** (§5.3): AC3.
 5. **Slide tables + Markdown filter + `\RKKey`** (§5.4): AC4.
 6. **Code surface** (§5.7): AC6.
@@ -713,3 +714,42 @@ Every truly Q&A pair already sits on adjacent frames, so the pairing rule in
 §5.8 needs no reordering. Week 10's second prompt ("Which rows share the
 full key?") is answered by a cost slide. That is why `consequence`
 satisfies a pending question.
+
+## Appendix F. Phase 3 results
+
+**Implementation** (`reportkit-presentation.sty`):
+
+- `evidenceslide` takes `[role=…]` through pgfkeys, like `assertionslide`
+  and `cardgrid`. An unknown role stops the build with
+  `PRESENTATION_EVIDENCE_ROLE`.
+- The pairing check runs in the `shipout/before` hook and in
+  `\AtEndDocument`. It compares Beamer's `framenumber` with the question's
+  frame, so it also catches a plain frame (no composition) placed after a
+  question. None of the other compositions changed.
+- The `?` test is an expl3 last-token comparison (`\tl_item:nn {#1} {-1}`).
+  A headline that ends inside a macro (for example `\emph{…?}`) is not
+  detected. The test is an advisory only.
+
+**Tests:** `tests/test_presentation_layout.py` now has 29 tests, all passing.
+
+- Five fixture frames (11–15) cover each role and a question answered by a
+  consequence.
+- The kicker and visual-label baselines match the claim frame's
+  (< 0.2 mm).
+- Seven separate builds check the errors:
+  - `PRESENTATION_QUESTION_UNANSWERED`: question then assertion, question
+    then plain frame, question on the last frame, question then question;
+  - `PRESENTATION_ANSWER_WITHOUT_QUESTION`: answer after a claim, answer on
+    the first frame;
+  - `PRESENTATION_EVIDENCE_ROLE`: unknown role.
+
+**Related suites:** the presentation, slide-renderer, contract, primitive and
+composition suites ran with 279 passed and 4 failed. All 4 failures are on
+the pre-existing list (3 `test_agent_contract` tests and one pdfLaTeX font
+case in `test_execution_primitives`).
+
+**Course decks:** all 12 build unchanged, since every slide defaults to
+`role=claim`. `PRESENTATION_CLAIM_IS_QUESTION` fires for exactly the 28
+question headlines in Appendix E (84 log lines, one per LaTeX pass), and no
+pairing error is raised. Assigning roles in the decks is the §6 migration;
+it has not been done.

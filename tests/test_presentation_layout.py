@@ -2,7 +2,8 @@
 
 Covers docs/specs/2026-12-10-presentation-layout-fill-and-evidence.md:
 header origin and top anchoring (AC1, AC2), the run-in caption/source line
-(AC5), and reference/list hanging indents (AC8).
+(AC5), reference/list hanging indents (AC8), and evidenceslide teaching
+roles with question-answer pairing (AC12).
 PyMuPDF reports text boxes from the font's ascender, which sits above the
 TeX line box; the checks therefore compare baselines across frames and keep
 absolute bounds loose enough for that difference.
@@ -138,7 +139,7 @@ def test_sparse_message_slide_stays_vertically_centred(layout_pdf) -> None:
 
 def test_overlong_plain_frame_title_warns_instead_of_failing(layout_pdf) -> None:
     doc, log = layout_pdf
-    assert len(doc) == 10
+    assert len(doc) == 15
     assert "PRESENTATION_FRAMETITLE_TOO_LONG" in log
     assert "PRESENTATION_ASSERTION_TOO_LONG" not in log
 
@@ -213,3 +214,99 @@ def test_numbered_list_compiles_with_visible_numbers(layout_pdf) -> None:
     # "TeX capacity exceeded" (\labelenumi expanded to itself).
     assert "1. First step." in texts or any(text.startswith("1.") for text in texts)
     assert any("Second step." in text for text in texts)
+
+
+ROLE_FRAMES = {
+    "claim": (2, "CLAIM", "EVIDENCE"),
+    "question": (10, "QUESTION", "CASE"),
+    "answer": (11, "ANSWER", "CHECK"),
+    "worked": (12, "WORKED EXAMPLE", "STEPS"),
+    "consequence": (14, "CONSEQUENCE", "EVIDENCE"),
+}
+
+
+@pytest.mark.parametrize("role", sorted(ROLE_FRAMES))
+def test_evidence_role_sets_kicker_and_visual_label(layout_pdf, role: str) -> None:
+    doc, _ = layout_pdf
+    index, kicker, label = ROLE_FRAMES[role]
+    texts = [text.strip() for _, text in _lines(doc[index])]
+    assert kicker in texts, texts
+    assert label in texts, texts
+    if role != "claim":
+        assert "CLAIM" not in texts, texts
+
+
+def test_every_role_keeps_the_claim_geometry(layout_pdf) -> None:
+    doc, _ = layout_pdf
+    claim_kicker = _baseline_mm(_first(doc[2], "CLAIM"))
+    claim_label = _baseline_mm(_first(doc[2], "EVIDENCE"))
+    for index, kicker, label in ROLE_FRAMES.values():
+        assert abs(_baseline_mm(_first(doc[index], kicker)) - claim_kicker) < 0.2
+        # Every headline here is one line, as on frame 3.
+        assert abs(_baseline_mm(_first(doc[index], label)) - claim_label) < 0.2
+
+
+def test_claim_headline_ending_in_a_question_mark_warns(layout_pdf) -> None:
+    _, log = layout_pdf
+    # Frame 3 keeps the default claim role over a question headline.
+    assert "PRESENTATION_CLAIM_IS_QUESTION" in log
+    assert "PRESENTATION_QUESTION_NOT_PHRASED" not in log
+    assert "PRESENTATION_QUESTION_UNANSWERED" not in log
+
+
+def _compile(tmp_path: Path, body: str) -> tuple[int, str]:
+    engine = shutil.which("lualatex")
+    if engine is None:
+        pytest.skip("lualatex not on PATH")
+    source = tmp_path / "roles.tex"
+    source.write_text(
+        "\\documentclass[theme=executive,publication-type=presentation]{reportkit-slides}\n"
+        "\\begin{document}\n" + body + "\n\\end{document}\n",
+        encoding="utf-8",
+    )
+    env = dict(
+        os.environ,
+        LC_ALL="C",
+        TEXINPUTS=f"{TEMPLATES}:{TEMPLATES / 'themes'}:{TEMPLATES / 'publication_types'}:",
+    )
+    proc = subprocess.run(
+        [engine, "-interaction=nonstopmode", "-halt-on-error", source.name],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=240,
+    )
+    return proc.returncode, proc.stdout
+
+
+def _evidence(role: str, headline: str) -> str:
+    return (
+        "\\begin{frame}\\begin{evidenceslide}[role=" + role + "]{" + headline + "}\n"
+        "Body.\n\\end{evidenceslide}\\end{frame}\n"
+    )
+
+
+ASSERTION = "\\begin{frame}\\begin{assertionslide}{A statement}Body.\\end{assertionslide}\\end{frame}\n"
+
+
+@pytest.mark.parametrize(
+    ("case", "body", "code"),
+    [
+        ("question then assertion", _evidence("question", "Which?") + ASSERTION, "PRESENTATION_QUESTION_UNANSWERED"),
+        ("question then plain frame", _evidence("question", "Which?") + "\\begin{frame}{Title}Body.\\end{frame}\n", "PRESENTATION_QUESTION_UNANSWERED"),
+        ("question on the last frame", ASSERTION + _evidence("question", "Which?"), "PRESENTATION_QUESTION_UNANSWERED"),
+        ("question then question", _evidence("question", "Which?") + _evidence("question", "And?") + _evidence("answer", "This"), "PRESENTATION_QUESTION_UNANSWERED"),
+        ("answer after a claim", _evidence("claim", "A claim") + _evidence("answer", "This"), "PRESENTATION_ANSWER_WITHOUT_QUESTION"),
+        ("answer on the first frame", _evidence("answer", "This"), "PRESENTATION_ANSWER_WITHOUT_QUESTION"),
+        ("unknown role", _evidence("hint", "A hint"), "PRESENTATION_EVIDENCE_ROLE"),
+    ],
+)
+def test_role_errors_stop_the_build(tmp_path: Path, case: str, body: str, code: str) -> None:
+    returncode, output = _compile(tmp_path, body)
+    assert returncode != 0, case
+    assert code in output, output[-2000:]
+
+
+def test_question_answered_by_consequence_builds_and_warns_on_wording(tmp_path: Path) -> None:
+    body = _evidence("question", "A statement, not a question") + _evidence("consequence", "The cost")
+    returncode, output = _compile(tmp_path, body)
+    assert returncode == 0, output[-2000:]
+    log = (tmp_path / "roles.log").read_text(encoding="utf-8", errors="replace")
+    assert "PRESENTATION_QUESTION_NOT_PHRASED" in log
