@@ -57,6 +57,10 @@
 \renewcommand{\RKTokPresentationAssertionCompactFont}{\fontsize{16.5pt}{20pt}\selectfont}
 \renewcommand{\RKTokPresentationAssertionDeckFont}{\fontsize{10pt}{12pt}\selectfont}
 \renewcommand{\RKTokPresentationAssertionHeaderMaxHeight}{24mm}
+% Working frames start their header 8 mm below the canvas top (equal to the
+% side margins); the body follows the header after a fixed 4 mm gap.
+\renewcommand{\RKTokPresentationHeaderTop}{8mm}
+\renewcommand{\RKTokPresentationHeaderGap}{4mm}
 \renewcommand{\RKTokPresentationDenseBodyFont}{\fontsize{10pt}{12pt}\selectfont}
 \renewcommand{\RKTokPresentationAnnotationFont}{\fontsize{8pt}{9.5pt}\selectfont}
 \renewcommand{\RKTokPresentationSourceFont}{\fontsize{6.8pt}{8.2pt}\selectfont}

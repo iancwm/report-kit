@@ -1,6 +1,6 @@
 # Presentation layout: frame fill, equal cards, and evidence furniture
 
-**Status:** Proposed
+**Status:** Phase 1 implemented (header origin, top anchoring, bounded claim); phases 2–6 proposed
 **Date:** 2026-12-10
 **Scope:** `presentation` structure; `executive` slides adapter (tokens are
 mirrored in `venture` so the shared token contract stays complete)
@@ -61,8 +61,10 @@ Findings that **did not** hold, and are rejected:
 
 - **D1 — Working frames are top-aligned with a fixed header origin.** Every
   frame with the `content` role starts its header at the same y. The body
-  starts at one of two fixed y positions, chosen by measuring the header. It
-  is never centred.
+  follows the header's measured height after a fixed gap, so frames with the
+  same header shape share one body start. It is never centred. *(Revised in
+  phase 1: a fixed two-step reservation left a ~13 mm void under one-line
+  titles, the very gap this spec closes.)*
 - **D2 — Plain Markdown frame titles use the assertion header.** (Not used by the course decks, which are direct TeX; it keeps Markdown decks consistent.) The
   adapter's Beamer `frametitle` template uses the same fonts, envelope, and
   fit logic as `assertionslide`. A Markdown `# Heading` and a TeX
@@ -98,8 +100,7 @@ reuse the executive values unless its own review says otherwise.
 | Token | Current | New (executive) | Purpose |
 | --- | --- | --- | --- |
 | `\RKTokPresentationHeaderTop` *(new)* | — | `8mm` | Canvas top to the header's first line (kicker or title). Equals the side margin. |
-| `\RKTokPresentationAssertionHeaderMinHeight` *(new)* | — | `15mm` | Reserved envelope for a *standard* one-line header. |
-| `\RKTokPresentationAssertionHeaderMaxHeight` | `24mm` | `24mm` | Reserved envelope for a *compact* (2-line or kicker+deck) header. Unchanged. |
+| `\RKTokPresentationAssertionHeaderMaxHeight` | `24mm` | `24mm` | Upper bound for the header; selects the compact font and, past it, the too-long diagnostic. No longer reserved. |
 | `\RKTokPresentationHeaderGap` *(new)* | 3 mm (hard-coded) | `4mm` | Envelope bottom to the first body line. |
 | `\RKTokPresentationCardMinHeight` | `22mm` | `30mm` | Row minimum for 3- and 4-column grids. |
 | `\RKTokPresentationCardMinHeightWide` *(new)* | — | `34mm` | Row minimum for 2-column grids. |
@@ -118,12 +119,13 @@ reuse the executive values unless its own review says otherwise.
 Derived zones (executive), recorded here so tests can assert them:
 
 - Header origin: y = 8 mm.
-- Body start: y = 27 mm (standard header) or y = 36 mm (compact header).
+- Body start (measured in phase 1): about 18 mm under a one-line title,
+  about 26 mm under a two-line title, about 39 mm on claim/evidence frames
+  (evidence canvas, below the rule and `EVIDENCE` label).
 - Footline band: the bottom 6 mm; the body must end by y = 82 mm.
-- Usable body height: 55 mm (standard) or 46 mm (compact).
-- A 3-column card row at minimum height therefore ends at y ≈ 57 mm (63%)
-  or 66 mm (73%). This is inside the critique's 62–78% band without adding
-  padding gaps.
+- A 3-column card row at the phase-2 minimum (30 mm) under a one-line title
+  ends at y ≈ 48 mm. Fill comes from the phase-2 card minimum and the phase-4
+  table width, not from padding gaps.
 
 ## 5. Required changes
 
@@ -132,19 +134,23 @@ Derived zones (executive), recorded here so tests can assert them:
 File: `latex_templates/themes/reportkit-theme-executive-slides.sty` (and the
 venture adapter).
 
-1. Make frames top-aligned by default (the equivalent of Beamer's `t` class
-   option, set in the adapter, e.g. `\beamer@centeredfalse`). Do **not**
-   change `reportkit-slides.cls`'s `\LoadClass` line: alignment is a theme
-   decision. Confirm that compositions which use `\vfill … \vfill`
-   (`titleslide`, dividers, `messageslide`, `herometric`, `closingslide`)
-   still centre. `\vfill` (fill order) dominates Beamer's top-frame `\vfil`,
-   so they should, but a fixture asserts it (AC2).
+1. *(As implemented.)* Beamer's frame default is unchanged. Working
+   compositions end with third-order glue (`\vskip 0pt plus 1filll`), which
+   dominates Beamer's first-order centring, so they anchor to the top while
+   `\vfill`-centred sparse roles stay centred without any Beamer internals.
+   The header is placed by `\vspace*` to `\RKTokPresentationHeaderTop`,
+   measured from the canvas top and compensated for the `\vskip-\parskip`
+   that Beamer inserts at the start of every frame body.
 2. Set `\setbeamertemplate{frametitle}` to render the header envelope:
    - place the title at `\RKTokPresentationHeaderTop`;
    - use `\RKTokPresentationAssertionFont`, `\sffamily\bfseries`, `Ink`;
    - measure it with the same routine as `assertionslide`;
-   - reserve `HeaderMinHeight` when it fits one line, else `HeaderMaxHeight`;
+   - reserve its measured height, bounded by `HeaderMaxHeight`;
    - then add `\RKTokPresentationHeaderGap`.
+
+   *(As implemented, the template lives in `reportkit-presentation.sty`, which
+   owns structure, and zeroes Beamer's frame top skip from inside the title
+   box, so titled plain frames anchor to the top too.)*
 
    An over-long plain frame title emits the **warning**
    `PRESENTATION_FRAMETITLE_TOO_LONG` (not an error: plain frames predate the
@@ -155,9 +161,9 @@ venture adapter).
    so that `assertionslide`, `evidenceslide`, and the frametitle template
    share one implementation. `assertionslide` keeps its current hard error
    for an over-long assertion.
-4. Change `assertionslide` to reserve the two-step envelope (min/max)
-   instead of always reserving `HeaderMaxHeight`. A one-line assertion then
-   gains about 9 mm of body height.
+4. Change `assertionslide` to reserve its measured header height instead of
+   always reserving `HeaderMaxHeight`. *(Measured: the title-to-card gap
+   falls from 22.7 mm to 4.1 mm.)*
 
 ### 5.2 `evidenceslide` (S3; D3)
 
@@ -359,14 +365,14 @@ Add `tests/test_presentation_layout.py`, which builds the fixture and
 asserts the following with the PyMuPDF helpers in `tests/geometry.py`
 (1 mm tolerance unless stated):
 
-- **AC1 Header origin.** On every `content` frame, the top of the first
-  header glyph is at 8 mm ± 0.5 mm. The plain-frame title, the
-  `assertionslide` title, and the `evidenceslide` `CLAIM` kicker all share
-  that y.
-- **AC2 Body start.** The first body element is at 27 mm (one-line header)
-  or 36 mm (compact header). Title-to-body gap ≤ 6 mm on every `content`
-  frame (baseline: 22.5–22.7 mm on card slides). No glyph or rule is above
-  8 mm (baseline: 9 evidence slides at 1.0–1.7 mm). `messageslide`/`closingslide` headlines stay
+- **AC1 Header origin.** The header's TeX line box starts at 8 mm. Measured
+  in the PDF (whose text boxes start at the font ascender, about 1.3 mm
+  higher): title-led frames (assertion, plain frame title, references) share
+  one first baseline within 0.2 mm, and kicker-led frames (kicker assertion,
+  `CLAIM`) share another.
+- **AC2 Body start.** Title-to-body gap ≤ 6 mm on every `content` frame
+  (baseline: 22.5–22.7 mm on card slides). No text box on a working frame
+  starts above 6 mm (baseline: 9 evidence slides at 1.0–1.7 mm). `messageslide`/`closingslide` headlines stay
   vertically centred (±3 mm of the canvas centre for a 1-line headline).
 - **AC3 Equal cards.** All filled card rectangles in a row have equal height
   (< 0.5 pt difference), and no card is shorter than its row minimum.
@@ -415,9 +421,11 @@ asserts the following with the PyMuPDF helpers in `tests/geometry.py`
 Each phase is shippable alone with its tests. Run one phase per session.
 
 1. **Tokens + header envelope + top alignment** (§4, §5.1, §5.2): AC1, AC2.
-   This removes most of the empty space by itself.
-2. **Equal-height cards** (§5.3): AC3.
-3. **Run-in caption/source, references, lists** (§5.5, §5.6): AC5, AC8.
+   *Done; see Appendix C.*
+2. **Run-in caption/source, references, lists** (§5.5, §5.6): AC5, AC8.
+   *Moved ahead of equal cards: it recovers the ~7 mm that Week 9 p. 5 needs
+   to fit again (Appendix C).*
+3. **Equal-height cards** (§5.3): AC3.
 4. **Slide tables + Markdown filter + `\RKKey`** (§5.4): AC4.
 5. **Code surface** (§5.7): AC6.
 6. **Fill audit, fixture completion, docs, CHANGELOG** (AC7, AC9–AC11).
@@ -505,3 +513,35 @@ and so are canvas-sized drawings.
 The Week 1 rebuild matches the critiqued PDF frame for frame. Week 4 is
 mostly `messageslide` (9 of 16 frames, discussion prompts) and has no card
 grids; it gains from S3/S4/S5/S8 but not from D4.
+
+## Appendix C. Phase 1 results
+
+Implemented in `reportkit-presentation.sty` (shared header routine, top
+anchoring, frame-title template, bounded claim), `reportkit-core.sty` and
+both slides adapters (`\RKTokPresentationHeaderTop` 8 mm,
+`\RKTokPresentationHeaderGap` 4 mm). Tests:
+`tests/test_presentation_layout.py` on
+`latex_templates/examples/presentation_layout_acceptance_test.tex` (8 tests;
+7 fail on the pre-change engine, as intended).
+
+All 12 course decks were rebuilt (229 frames, same toolchain caveat as
+Appendix B):
+
+| Measure | Before | After phase 1 |
+| --- | --- | --- |
+| First text on working frames (ascender box) | 1.0–11.4 mm | 6.7–7.5 mm |
+| Title → card row gap | 22.5–22.7 mm | 4.1 mm |
+| Evidence claim size | 23 pt hero (5 of 14 sampled wrap) | 18.5 pt assertion; all 59 course claims fit the standard state |
+| Frames within 3 mm of the footline | — | 0 |
+| Deck builds passing | 12 of 12 | 11 of 12 |
+
+**Known regression: Week 9 p. 5** (`teaching-question`). A two-line claim,
+a 5-row table, a stacked caption and source, and a two-line prompt total
+more than the 76 mm safe area. It fitted before only because centring placed
+`CLAIM` 1 mm from the top edge (S8). Its last line now ends at 92.2 mm,
+past the 90 mm canvas edge, and the build fails `RK_PDF_OUTSIDE_MEDIA_BOX`.
+Phase 2's run-in caption/source line removes the 7.3 mm source line, which
+puts the last line at about 85 mm, clear of the footline text at 86.7 mm but
+inside the 6 mm footline band. Alternatively, the deck can move the prompt to the
+next frame. Until one lands, do not bump Week 9's `reportkit.lock` to this
+engine.

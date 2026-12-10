@@ -127,6 +127,22 @@ tags on this repository, not a published package registry.
   latest build, so unfinished images are named at delivery.
 
 ### Changed
+- **Breaking (presentation):** working slides now start at a fixed header
+  origin instead of being vertically centred. `assertionslide`,
+  `evidenceslide`, `referenceslide` and titled plain frames place their header
+  8 mm below the canvas top (`\RKTokPresentationHeaderTop`) and their body a
+  fixed `\RKTokPresentationHeaderGap` below the header. The header reserves
+  its measured height instead of the 24 mm maximum, which closes the 22 mm gap
+  that one-line titles left above card rows. `evidenceslide` claims use the
+  bounded assertion header (`Claim` kicker, standard or compact fit), not the
+  hero message size, so an over-long claim now raises
+  `PRESENTATION_ASSERTION_TOO_LONG`. Plain Beamer frame titles (Markdown
+  `# Heading`) use the same header and warn with
+  `PRESENTATION_FRAMETITLE_TOO_LONG` instead of failing. Message, title,
+  divider, metric and closing slides keep their centred composition. A frame
+  whose content only fitted because centring pushed it to the canvas top edge
+  now overruns the bottom and fails the media-box gate; shorten its content or
+  split the slide.
 - The editorial theme's `\RKTokFeatureCreditFont` token is now 7.6pt/9.4pt
   (was 6.6pt/8.2pt): image and table credits were reading disproportionately
   small next to the exhibits they caption.

@@ -1,0 +1,57 @@
+% Presentation layout acceptance fixture (header origin, top anchoring).
+% tests/test_presentation_layout.py compiles this file and measures the
+% rendered geometry; keep the frame order in step with that test.
+\documentclass[theme=executive,publication-type=presentation]{reportkit-slides}
+\title{Layout fixture}
+\begin{document}
+% 1: one-line assertion over a three-card row.
+\begin{frame}
+\begin{assertionslide}{Build a workflow someone else can rerun}
+\begin{cardgrid}[columns=3]
+\carditem{Research question}{Which records could the researcher have known at the decision date?}%
+\carditem{Course project}{Build a pipeline that preserves inputs, tests its assumptions and explains its outputs.}%
+\carditem{Assessment}{Use the current syllabus for the portfolio, impact study, code review, capstone and defence.}%
+\end{cardgrid}
+\end{assertionslide}
+\end{frame}
+% 2: kicker-led assertion that wraps to two lines.
+\begin{frame}
+\begin{assertionslide}[kicker={Kicker}]{A longer assertion that needs a second line to state its whole claim clearly}
+Body line.
+\end{assertionslide}
+\end{frame}
+% 3: claim and evidence.
+\begin{frame}
+\begin{evidenceslide}{Which inputs can change a deterministic result?}
+\begin{diagram}[caption={Predict the sorted output.},description={Two input sequences.},source={Synthetic inputs.}]
+\node[inner sep=0pt] {\begin{tabular}{ll}
+Input sequence & Names\\\hline
+Baseline & Elm, Ash, Ash\\
+Input reordered & Ash, Ash, Elm
+\end{tabular}};
+\end{diagram}
+\end{evidenceslide}
+\end{frame}
+% 4: plain titled frame, as Pandoc writes a Markdown heading.
+\begin{frame}{Plain frame title}
+Plain body text.
+\end{frame}
+% 5: references.
+\begin{frame}
+\begin{referenceslide}{Sources and use}
+\referenceitem{First source.}
+\referenceitem{Second source.}
+\referenceitem{Third source.}
+\end{referenceslide}
+\end{frame}
+% 6: sparse hero message stays centred.
+\begin{frame}
+\begin{messageslide}{Review the evidence}
+Short supporting line.
+\end{messageslide}
+\end{frame}
+% 7: an over-long plain frame title warns instead of failing the build.
+\begin{frame}{This plain frame title is deliberately far too long to fit the compact headline envelope of a working slide, so it must warn rather than stop the build of a legacy deck that predates the header contract entirely}
+Body.
+\end{frame}
+\end{document}

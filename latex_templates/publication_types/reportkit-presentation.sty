@@ -52,6 +52,8 @@
 % headline or the evidence body.
 \newsavebox{\rkpresentation@assertionbox}
 \newlength{\rkpresentation@assertionheight}
+\newlength{\rkpresentation@headerreserve}
+\newlength{\rkpresentation@headerorigin}
 \newcommand{\rkpresentation@kicker}{}
 \newcommand{\rkpresentation@fitfont}{}
 \newcommand{\rkpresentation@fitstate}{}
@@ -61,37 +63,52 @@
   /reportkit/assertionslide/.cd,
   kicker/.store in=\rkpresentation@kicker,
 }
-\newcommand{\rkpresentation@measureheader}[3]{%
-  \setbox\rkpresentation@assertionbox=\vbox{%
-    \hsize=\linewidth
-    \parindent=0pt
-    \leftskip=0pt
-    \rightskip=0pt plus 1fil
-    \parfillskip=0pt
-    \ifdefempty{\rkpresentation@kicker}{}{%
-      {\sffamily\bfseries\RKTokPresentationKickerFont\color{Accent}\MakeUppercase{\rkpresentation@kicker}\par}%
-      \vskip 1.5mm
-    }%
-    {\sffamily\bfseries#1\color{Ink}#2\par}%
-    \ifstrempty{#3}{}{%
-      \vskip 1.5mm
-      {\sffamily\RKTokPresentationAssertionDeckFont\color{Muted}#3\par}%
-    }%
+% The header's content, shared by measurement and placement so the two can
+% never disagree: optional kicker, the title in the given font, optional deck.
+\newcommand{\rkpresentation@headercontent}[3]{%
+  \hsize=\linewidth
+  \parindent=0pt
+  \parskip=0pt
+  \leftskip=0pt
+  \rightskip=0pt plus 1fil
+  \parfillskip=0pt
+  \ifdefempty{\rkpresentation@kicker}{}{%
+    {\sffamily\bfseries\RKTokPresentationKickerFont\color{Accent}\MakeUppercase{\rkpresentation@kicker}\par}%
+    \vskip 1.5mm
   }%
+  {\sffamily\bfseries#1\color{Ink}#2\par}%
+  \ifstrempty{#3}{}{%
+    \vskip 1.5mm
+    {\sffamily\RKTokPresentationAssertionDeckFont\color{Muted}#3\par}%
+  }%
+}
+\newcommand{\rkpresentation@measureheader}[3]{%
+  \setbox\rkpresentation@assertionbox=\vbox{\rkpresentation@headercontent{#1}{#2}{#3}}%
   \setlength{\rkpresentation@assertionheight}{\dimexpr\ht\rkpresentation@assertionbox+\dp\rkpresentation@assertionbox\relax}%
 }
-\newcommand{\rkpresentation@fitassertion}[2]{%
+% Fit a header into the theme's envelope: the standard font if the header
+% fits AssertionHeaderMaxHeight, otherwise the compact font. The header then
+% reserves its own measured height, so the body follows at the theme's fixed
+% header gap (frames with the same header shape share one body start; a
+% fixed worst-case reservation would reopen the title-to-body void). #3 is the
+% failure mode for a header that fits neither: "error" for the bounded
+% compositions, "warning" for plain Beamer frame titles, which predate the
+% header contract and must not stop an existing deck from building.
+\newcommand{\rkpresentation@fitheader}[3]{%
   \rkpresentation@measureheader{\RKTokPresentationAssertionFont}{#1}{#2}%
   \ifdim\rkpresentation@assertionheight>\RKTokPresentationAssertionHeaderMaxHeight
     \rkpresentation@measureheader{\RKTokPresentationAssertionCompactFont}{#1}{#2}%
+    \def\rkpresentation@fitfont{\RKTokPresentationAssertionCompactFont}%
     \ifdim\rkpresentation@assertionheight>\RKTokPresentationAssertionHeaderMaxHeight
-      \def\rkpresentation@fitfont{\RKTokPresentationAssertionCompactFont}%
       \def\rkpresentation@fitstate{invalid}%
       \typeout{REPORTKIT-PRESENTATION-ASSERTION-FIT=invalid}%
-      \PackageError{reportkit-presentation}{PRESENTATION_ASSERTION_TOO_LONG}{%
-        The assertion exceeds the compact headline envelope. Rewrite the assertion or split the slide; body text will not be compressed.}%
+      \ifstrequal{#3}{error}{%
+        \PackageError{reportkit-presentation}{PRESENTATION_ASSERTION_TOO_LONG}{%
+          The assertion exceeds the compact headline envelope. Rewrite the assertion or split the slide; body text will not be compressed.}%
+      }{%
+        \PackageWarning{reportkit-presentation}{PRESENTATION_FRAMETITLE_TOO_LONG: the frame title exceeds the compact headline envelope. Shorten the title or split the slide}%
+      }%
     \else
-      \def\rkpresentation@fitfont{\RKTokPresentationAssertionCompactFont}%
       \def\rkpresentation@fitstate{compact}%
       \typeout{REPORTKIT-PRESENTATION-ASSERTION-FIT=compact}%
     \fi
@@ -100,8 +117,44 @@
     \def\rkpresentation@fitstate{standard}%
     \typeout{REPORTKIT-PRESENTATION-ASSERTION-FIT=standard}%
   \fi
+  \setlength{\rkpresentation@headerreserve}{\rkpresentation@assertionheight}%
 }
-
+\newcommand{\rkpresentation@fitassertion}[2]{\rkpresentation@fitheader{#1}{#2}{error}}
+% Place a fitted header with its first line at the theme's fixed header
+% origin, measured from the canvas top (the text area may start lower if a
+% theme ever adds a headline), then the theme's header gap. Every working
+% frame therefore starts its title at the same y. The optional argument compensates for what precedes the
+% header: Beamer starts every frame body with \vskip-\parskip (it expects a
+% paragraph to follow), so a composition's header adds \parskip back; the
+% frame-title template runs in its own box and passes 0pt.
+\newcommand{\rkpresentation@placeheader}[3][\parskip]{%
+  \par
+  \setlength{\rkpresentation@headerorigin}{\dimexpr\RKTokPresentationHeaderTop-(1in+\voffset+\topmargin+\headheight+\headsep)+#1\relax}%
+  \ifdim\rkpresentation@headerorigin<0pt\setlength{\rkpresentation@headerorigin}{0pt}\fi
+  \vspace*{\rkpresentation@headerorigin}%
+  \nointerlineskip
+  \vbox to\rkpresentation@headerreserve{\rkpresentation@headercontent{\rkpresentation@fitfont}{#2}{#3}\vss}%
+  \nointerlineskip
+  \vskip\RKTokPresentationHeaderGap
+}
+% Working frames are anchored to the top. Beamer centres frames with
+% first-order (fill) glue; a third-order (filll) glue at the end of a working
+% composition dominates it, so the header origin above is exact, while the
+% sparse roles (title, divider, message, metric, closing) keep their own
+% \vfill centring untouched.
+\newcommand{\rkpresentation@anchortop}{\par\vskip 0pt plus 1filll\relax}
+% Plain Beamer frames (a Markdown "# Heading" becomes \begin{frame}{Heading})
+% get the same header as assertionslide. The template runs while Beamer
+% builds the frame-title box, before it inserts the frame's top skip, so
+% zeroing that skip here anchors a titled plain frame to the top as well.
+\setbeamertemplate{frametitle}{%
+  \global\beamer@frametopskip=0pt\relax
+  \begingroup
+  \def\rkpresentation@kicker{}%
+  \rkpresentation@fitheader{\insertframetitle}{\insertframesubtitle}{warning}%
+  \rkpresentation@placeheader[0pt]{\insertframetitle}{\insertframesubtitle}%
+  \endgroup
+}
 
 % -----------------------------------------------------------------------------
 % Title slide
@@ -171,27 +224,16 @@
 }
 
 % <reportkit-contract>
-% {"kind":"composition","description":"Assertionslide","arguments":[{"name":"options","type":"options","description":"Optional key list; currently supports kicker={...}."},{"name":"assertion","type":"text","description":"The single working-slide assertion."},{"name":"deck","type":"text","description":"Optional short supporting sentence in the deck hierarchy."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_assertion_header","description":"The header is measured and reserved at a fixed maximum height; body typography is not reduced to rescue an invalid assertion."},{"code":"fit_states","description":"The assertion resolves to standard, compact, or invalid; invalid emits PRESENTATION_ASSERTION_TOO_LONG."}],"example":"\\begin{frame}\n\\begin{assertionslide}[kicker={Parenting constitution}]{Six household rules prevent most major unforced errors.}[Agree on these before you are tired.]\nEvidence body.\n\\end{assertionslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
+% {"kind":"composition","description":"Assertionslide","arguments":[{"name":"options","type":"options","description":"Optional key list; currently supports kicker={...}."},{"name":"assertion","type":"text","description":"The single working-slide assertion."},{"name":"deck","type":"text","description":"Optional short supporting sentence in the deck hierarchy."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_assertion_header","description":"The header starts at the theme's fixed header origin, is bounded by the theme's maximum header height, and is followed by the theme's header gap; body typography is not reduced to rescue an invalid assertion."},{"code":"fit_states","description":"The assertion resolves to standard, compact, or invalid; invalid emits PRESENTATION_ASSERTION_TOO_LONG."}],"example":"\\begin{frame}\n\\begin{assertionslide}[kicker={Parenting constitution}]{Six household rules prevent most major unforced errors.}[Agree on these before you are tired.]\nEvidence body.\n\\end{assertionslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
 \NewDocumentEnvironment{assertionslide}{O{} m O{}}{%
   \RKTokPresentationSurface{content}%
   \pgfkeys{/reportkit/assertionslide/.cd,kicker={},#1}%
   \rkpresentation@fitassertion{#2}{#3}%
-  \begin{minipage}[t][\RKTokPresentationAssertionHeaderMaxHeight][t]{\linewidth}
-    \ifdefempty{\rkpresentation@kicker}{}{%
-      {\sffamily\bfseries\RKTokPresentationKickerFont\color{Accent}\MakeUppercase{\rkpresentation@kicker}\par}%
-      \vspace{1.5mm}%
-    }%
-    {\sffamily\bfseries\rkpresentation@fitfont\color{Ink}#2\par}%
-    \ifstrempty{#3}{}{%
-      \vspace{1.5mm}%
-      {\sffamily\RKTokPresentationAssertionDeckFont\color{Muted}#3\par}%
-    }%
-  \end{minipage}\par
-  \vspace{3mm}%
+  \rkpresentation@placeheader{#2}{#3}%
   {\sffamily\RKTokPresentationBodyFont\color{Ink}}%
 }{%
-  \par
+  \rkpresentation@anchortop
 }
 
 % <reportkit-contract>
@@ -200,14 +242,16 @@
 \NewDocumentEnvironment{referenceslide}{m O{}}{%
   \RKTokPresentationSurface{content}%
   \setcounter{rkpresentation@references}{0}%
-  {\sffamily\bfseries\RKTokPresentationAssertionFont\color{Ink}#1\par}%
-  \vspace{3mm}%
+  \def\rkpresentation@kicker{}%
+  \rkpresentation@fitheader{#1}{}{warning}%
+  \rkpresentation@placeheader{#1}{}%
   {\sffamily\RKTokPresentationSourceFont\color{Ink}}%
 }{%
   \ifstrempty{#2}{}{%
     \vspace{2mm}%
     {\sffamily\RKTokPresentationAnnotationFont\color{Muted}\textit{#2}\par}%
   }%
+  \rkpresentation@anchortop
 }
 % <reportkit-contract>
 % {"kind":"command","description":"Referenceitem","arguments":[{"name":"reference","type":"text","description":"One short source or reference entry."}],"constraints":[{"code":"requires_parent_environment","value":"referenceslide","description":"Only valid inside referenceslide."}],"example":"\\referenceitem{Author (2026), Title.}","stability":"stable","since":"1.9.3"}
@@ -223,20 +267,29 @@
 }
 
 % <reportkit-contract>
-% {"kind":"composition","description":"Evidenceslide","arguments":[{"name":"claim","type":"text","description":"The claim; content is the supporting evidence, visually separated from it."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."}],"example":"\\begin{frame}\n\\begin{evidenceslide}{Example}\nExample content.\n\\end{evidenceslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
+% {"kind":"composition","description":"Evidenceslide","arguments":[{"name":"claim","type":"text","description":"The claim; content is the supporting evidence, visually separated from it."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_claim_header","description":"The claim uses the assertion header (kicker Claim, standard or compact fit); a claim that fits neither emits PRESENTATION_ASSERTION_TOO_LONG."}],"example":"\\begin{frame}\n\\begin{evidenceslide}{Example}\nExample content.\n\\end{evidenceslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
 \NewDocumentEnvironment{evidenceslide}{m}{%
   \RKTokPresentationSurface{content}%
-  {\sffamily\RKTokPresentationKickerFont\bfseries\color{Accent}\MakeUppercase{Claim}\par}
-  \vspace{2mm}
-  {\sffamily\bfseries\RKTokPresentationMessageFont\color{Ink}#1\par}
-  \vspace{4mm}
-  \textcolor{Hairline}{\rule{\linewidth}{\RKTokPresentationRuleWidth}}
-  \vspace{4mm}
-  {\sffamily\RKTokPresentationKickerFont\bfseries\color{Accent}\MakeUppercase{Evidence}\par}
-  \vspace{2mm}
+  % A claim is a working-slide assertion, not a hero message: it uses the
+  % same bounded header as assertionslide, with Claim as the kicker.
+  \def\rkpresentation@kicker{Claim}%
+  \rkpresentation@fitassertion{#1}{}%
+  \rkpresentation@placeheader{#1}{}%
+  % Rule and EVIDENCE label as one fixed-height block: no paragraph skips,
+  % so the evidence canvas starts at the same y on every claim/evidence frame.
+  \nointerlineskip
+  \vbox{%
+    \hsize=\linewidth\parindent=0pt\parskip=0pt
+    {\color{Hairline}\hrule height\RKTokPresentationRuleWidth}%
+    \vskip 3mm
+    {\sffamily\RKTokPresentationKickerFont\bfseries\color{Accent}\MakeUppercase{Evidence}\par}%
+  }%
+  \nointerlineskip
+  \vskip\dimexpr2mm-\parskip\relax
   {\sffamily\RKTokPresentationBodyFont\color{Ink}}%
 }{%
+  \rkpresentation@anchortop
 }
 
 % -----------------------------------------------------------------------------
