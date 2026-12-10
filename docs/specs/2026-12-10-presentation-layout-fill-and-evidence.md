@@ -1,6 +1,6 @@
 # Presentation layout: frame fill, equal cards, and evidence furniture
 
-**Status:** Phases 1–2 implemented (header origin and top anchoring; run-in caption, references and lists); phases 3–6 proposed
+**Status:** Phases 1–2 implemented (header origin and top anchoring; run-in caption, references and lists); phases 3–7 proposed (phase 3, slide roles, added after phase 2; see D9, §5.8)
 **Date:** 2026-12-10
 **Scope:** `presentation` structure; `executive` slides adapter (tokens are
 mirrored in `venture` so the shared token contract stays complete)
@@ -87,6 +87,18 @@ Findings that **did not** hold, and are rejected:
 - **D8 — Sparse roles stay sparse.** `titleslide`, `sectiondivider`,
   `appendixdivider`, `messageslide`, `herometric`, and `closingslide` keep
   their centred composition and are exempt from the fill target.
+- **D9 — An evidence slide's labels follow its teaching role.** `CLAIM`
+  and `EVIDENCE` are right only for a slide that states something and
+  proves it. In the course decks most of these slides do something else:
+  28 of 59 headlines are questions, and most of the rest are instructions
+  or answers (Appendix E). `evidenceslide` takes a `role` from a fixed list,
+  and the role sets both labels. The layout, spacing and header fit from
+  D3 do not change. A slide is a **question** only when it is truly a
+  question-and-answer pair: the question frame withholds the answer, and
+  the very next frame gives it. A question headline over a visual that
+  answers it (for example, "What does the wrong rule cost?") is a
+  `consequence`, not a `question`. *(Added after phase 2 at the course
+  author's request; the reveal rule is the author's decision.)*
 
 ## 4. Tokens (160 × 90 mm canvas)
 
@@ -330,6 +342,76 @@ Slides adapter, applied with `\AtBeginDocument`, because
 - Apply the same palette and the code font floor to the TeX `codeblock`
   primitive (`reportkit-code.sty`) when the renderer is slides.
 
+### 5.8 Teaching roles on `evidenceslide` (D9)
+
+File: `latex_templates/publication_types/reportkit-presentation.sty`.
+
+The signature becomes `\begin{evidenceslide}[role=<role>]{<headline>}`. The
+optional argument is a key–value list (l3keys); `role` is its only key in
+this phase. Omitting it means `role=claim`, so existing decks build
+unchanged.
+
+| `role` | Header kicker | Label above the visual | Use |
+|---|---|---|---|
+| `claim` (default) | Claim | Evidence | A statement the visual proves |
+| `question` | Question | Case | A prompt whose answer is withheld until the next frame |
+| `answer` | Answer | Check | The frame that resolves the immediately preceding `question` |
+| `worked` | Worked example | Steps | A method shown step by step, not tied to a question |
+| `consequence` | Consequence | Evidence | The measured cost or effect of a rule; it may answer a `question` |
+
+The kicker and label strings live in the presentation layer. The roles are
+not theme tokens, so adapters do not change.
+
+**Question–answer pairing.** The pairing rule needs no labels or aux file:
+
+- A `question` slide sets a global pending flag at its end.
+- Every presentation composition clears the flag when it starts; all of
+  them already call `\RKTokPresentationSurface`, which is the hook point.
+  If the flag is set and the new slide is not an `evidenceslide` with role
+  `answer` or `consequence`, the build stops with
+  `PRESENTATION_QUESTION_UNANSWERED`.
+- A flag still set at `\end{document}` raises the same error.
+- An `answer` slide with no pending question raises
+  `PRESENTATION_ANSWER_WITHOUT_QUESTION`.
+
+The reveal is a separate following frame, not Beamer overlays (`\pause`,
+`\only<2>`). There are three reasons:
+
+- PDF handouts and printed packs stay complete.
+- Page count stays equal to frame count, so the AC10 invariant holds.
+- The course decks already place every real answer on the next frame
+  (Appendix E).
+
+The engine cannot see whether a question frame's visual gives the answer
+away; that stays an authoring rule. Add it to the review checklist and to
+the generated authoring guide: on a `question` frame, the caption, table and
+annotations must not state the answer.
+
+**Advisories.** These are warnings, not errors; questions are judged by
+wording, which the engine cannot fully check:
+
+- `PRESENTATION_CLAIM_IS_QUESTION`: a `claim` headline ends with `?`. The
+  message suggests `question` (if the next frame answers it) or
+  `consequence`.
+- `PRESENTATION_QUESTION_NOT_PHRASED`: a `question` headline does not end
+  with `?`.
+
+**Contract.** Update the `evidenceslide` contract JSON:
+
+- add an optional `options` argument listing the five roles;
+- add constraints `role_vocabulary` and `question_answered_next_frame`;
+- add an example of a question/answer pair.
+
+Then run `./reportkit docs --write`. `composition_audit.py` keeps counting
+`evidenceslide` as one role regardless of `role`, so the presentation
+`required_roles` check is unaffected.
+
+**Out of this phase:**
+
+- Markdown syntax for roles: no Lua filter emits `evidenceslide` today.
+- Per-theme wording of the labels.
+- A handout mode that merges a question with its answer.
+
 ## 6. Consumer-deck migration (separate session, outside this repo)
 
 After the engine ships, the course decks improve on rebuild with no source
@@ -338,7 +420,7 @@ evidence table is a `tabular` inside a `diagram` node. Replace that
 `diagram`+`\node`+`tabular` with `slidetable`, and pass the caption and
 source through the run-in caption (a `fullvisual[caption][source]` around
 the table, or new optional `caption`/`source` keys on `slidetable`; decide
-in phase 4). Change the generator, not its output, for the 10 tables that
+in phase 5). Change the generator, not its output, for the 10 tables that
 `publications/figures/spec11-cases/render.py` writes, and drop their local
 `\scriptsize`/`\arraystretch`/`\tabcolsep` overrides. Bump the decks'
 `reportkit.lock` to the engine release that ships these changes. Values, labels,
@@ -346,6 +428,18 @@ and row order stay byte-identical. Mark the one proving cell with
 `\RKKey` (or `{.key}` in Markdown), and only where the deck's own text names
 it. Do this one week per session, per AGENTS.md session discipline, and
 verify with the invariants in AC10.
+
+The teaching roles (§5.8) also need deck-side edits. Add `[role=…]` to each
+`evidenceslide` from the classification in Appendix E. Confirm each one by
+reading the slide, not from the heuristic. In particular:
+
+- Check that each `question` frame's caption does not reveal the answer.
+  Week 4's "Which folders can stay closed?" caption states the rule, so it
+  is a `worked` slide or needs a new caption.
+- Set the role in `publications/figures/spec11-cases/render.py` for the
+  practice (`question`) and cost (`consequence`) slides it generates.
+- Headlines stay word-for-word unless a slide is reclassified and the
+  author approves new wording.
 
 ## 7. Acceptance criteria
 
@@ -415,6 +509,19 @@ asserts the following with the PyMuPDF helpers in `tests/geometry.py`
   `reportkit render`, and record a manual review with `reportkit review`. If
   page images cannot be viewed, record `--visual-review unavailable` and say
   so. Never claim a review that was not done.
+- **AC12 Teaching roles.** The fixture has one `evidenceslide` of each
+  role, with a `question` followed by its `answer`.
+  - The tests read each role's kicker and visual label from the PDF text.
+  - A role-less `evidenceslide` still renders `Claim`/`Evidence`.
+  - The header and visual-label baselines match a `claim` slide's (± 0.2 mm).
+  - Expected-failure fixtures check the errors:
+    - a `question` followed by an `assertionslide` stops with
+      `PRESENTATION_QUESTION_UNANSWERED`;
+    - a `question` on the last frame stops the same way;
+    - an `answer` after a `claim` stops with
+      `PRESENTATION_ANSWER_WITHOUT_QUESTION`.
+  - A `claim` ending in `?` logs `PRESENTATION_CLAIM_IS_QUESTION` and still
+    builds.
 
 ## 8. Implementation order
 
@@ -426,13 +533,16 @@ Each phase is shippable alone with its tests. Run one phase per session.
    *Moved ahead of equal cards: it recovers the ~7 mm that Week 9 p. 5 needs
    to fit again (Appendix C).*
    *Done; see Appendix D.*
-3. **Equal-height cards** (§5.3): AC3.
-4. **Slide tables + Markdown filter + `\RKKey`** (§5.4): AC4.
-5. **Code surface** (§5.7): AC6.
-6. **Fill audit, fixture completion, docs, CHANGELOG** (AC7, AC9–AC11).
+3. **Teaching roles on `evidenceslide`** (§5.8): AC12. Added after
+   phase 2 because the course decks need it most and it is small: labels,
+   one pairing flag, two advisories. It does not touch spacing.
+4. **Equal-height cards** (§5.3): AC3.
+5. **Slide tables + Markdown filter + `\RKKey`** (§5.4): AC4.
+6. **Code surface** (§5.7): AC6.
+7. **Fill audit, fixture completion, docs, CHANGELOG** (AC7, AC9–AC11).
    Update `references/presentation-authoring.md`: cardgrid row equalisation,
    `slidetable`, `\RKKey`, the run-in caption, and the new evidenceslide
-   claim limit.
+   claim limit, and the teaching roles with the question–answer rule.
 
 ## 9. Out of scope
 
@@ -479,8 +589,8 @@ Primitive counts across the 12 deck sources: `assertionslide` 83,
 `cardgrid[columns=3]` 80, `diagram` 65, `evidenceslide` 59,
 `messageslide` 53, `tabular` 38, `closingslide` 12, `referenceslide` 3
 (14 `\referenceitem`), `chartslide` 1, `tableslide` 1. There are no code
-blocks. So phases 1–4 (§8) carry almost all of the visible improvement for
-this course; phase 5 (code) can wait.
+blocks. So phases 1–5 (§8) carry almost all of the visible improvement for
+this course; phase 6 (code) can wait.
 
 ## Appendix B. Baseline measurements (weeks 1, 4, 6)
 
@@ -583,3 +693,23 @@ B):
 | Content lower than 84 mm | — | none |
 
 Week 9 p. 5 fits again: its prompt ends above the footline.
+
+## Appendix E. Evidence-slide roles in the course decks
+
+The 12 course decks have 59 `evidenceslide` frames. A script classified
+them from the headline, the caption and the next frame. These numbers are a
+starting point for migration, not the final roles.
+
+| Pattern | Count | Proposed role | Answer shown |
+|---|---|---|---|
+| Prediction prompt ("Predict which…", "Which receipt matches?", "Which key distinguishes…") | 8 | `question` | Next frame, already in every case |
+| Practice case ("Which input changed?", "Format or contract change?") | 8 | `question` | Next frame: the cost slide |
+| Cost slide ("What does the wrong rule cost?", "What if we skipped the input check?") | 10 | `consequence` | Its own visual (a question headline, not a Q&A slide) |
+| Question headline with no answer frame (Week 1 "When does input order matter?", Week 4 "Which folders can stay closed?") | 2 | `worked`, or reword | Its own visual or caption |
+| Frames that resolve a prediction ("Check the predicted distinct keys", "The month predicate narrows the candidate set") | 7 | `answer` | — |
+| Other statements and instructions ("Compare the canonical and as-read outputs", "Counts can agree while the keys differ") | 24 | `claim` or `worked`; decide per slide | — |
+
+Every truly Q&A pair already sits on adjacent frames, so the pairing rule in
+§5.8 needs no reordering. Week 10's second prompt ("Which rows share the
+full key?") is answered by a cost slide. That is why `consequence`
+satisfies a pending question.
