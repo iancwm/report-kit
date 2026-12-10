@@ -11,6 +11,9 @@ that saw only the PDF. Per `skills/review-triage`, those findings are leads
 to reproduce, not instructions. This spec keeps the findings that reproduce
 against the engine, states their root causes in ReportKit's code, and
 replaces the external spec's mechanics with ones that fit the build system.
+Root causes were checked against the deck source in
+`iancwm/quant-finance-data-engineering-course` (`publications/weeks/week-NN/deck/report.tex`,
+direct TeX, `presentation` × `executive`); see Appendix A.
 
 ## 1. Problem
 
@@ -20,13 +23,13 @@ reproduced has an engine-level cause. None of them is caused by deck content.
 
 | # | Symptom in the PDF | Root cause in the engine |
 | --- | --- | --- |
-| S1 | Card frames (pp. 3, 4, 10–12, 14): the title sits at the top, the card row floats mid-slide, and 35–45% of the canvas is empty below it. | Plain Markdown frames (`# Heading` → Pandoc `\begin{frame}{Heading}`) use **Beamer's default `[c]` vertical centring** and **Beamer's default frametitle template**. `reportkit-theme-executive-slides.sty` sets neither. The body is centred in the space left under the title, so it is pushed down and the bottom stays empty. |
+| S1 | Card frames (pp. 3, 4, 10–12, 14): the title sits at the top, the card row floats mid-slide, and 35–45% of the canvas is empty below it. | These frames are `assertionslide` + `cardgrid[columns=3]` (83 assertion slides, 80 three-column grids across 12 weeks). `assertionslide` always reserves the full `\RKTokPresentationAssertionHeaderMaxHeight` (24 mm) even for a one-line title (about 8 mm of ink), which leaves a ~16 mm dead band between title and cards. Beamer's default `[c]` vertical centring (the adapter never makes frames top-aligned) then centres header and cards together. The same two causes affect plain Markdown frames, which also fall back to Beamer's default frametitle template. |
 | S2 | Card bottoms are ragged (pp. 3, 4, 12, 14). | `\carditem` (`reportkit-presentation.sty`) sizes each card on its own: natural height, or `\RKTokPresentationCardMinHeight` (22 mm) if that is taller. Cards in a row are never measured together. |
 | S3 | Claim/evidence frames (pp. 5–8, 13, 15): the claim is huge and wraps to 2 lines, and the `CLAIM` kicker sits about 2.5 mm from the canvas top, higher than every other title. | `evidenceslide` sets the claim in `\RKTokPresentationMessageFont` (23 pt, the *hero* role) instead of the working-slide assertion role. It also skips the measured header envelope that `assertionslide` uses, and since it does not reserve a header height, the frame's `[c]` centring moves it. |
-| S4 | Evidence tables are narrow and centred; the gap from the `EVIDENCE` label to the table is large; numbers are left-aligned; header styles differ between decks. | Evidence tables are author `tabular`s placed through `diagram`/`fullvisual`. Both centre at natural width (`\RKDiagramPlacementBegin` = `center` in `reportkit-slides-core.sty`; `fullvisual` = `\vfill\centering`). No slide table primitive owns width, alignment, or header style. Pipe tables in Markdown decks go through `table-widths.lua`, which leaves `AlignDefault` (left) on numeric columns. |
+| S4 | Evidence tables are narrow and centred; the gap from the `EVIDENCE` label to the table is large; numbers are left-aligned; header styles differ between decks. | Evidence tables are author `tabular`s inside a TikZ `\node` in a `diagram` (38 tables across 12 weeks, all `l` columns with `\hline`; 10 of them are `\scriptsize` with `\arraystretch` 0.84, emitted by `publications/figures/spec11-cases/render.py`). `diagram` and `fullvisual` both centre at natural width (`\RKDiagramPlacementBegin` = `center` in `reportkit-slides-core.sty`; `fullvisual` = `\vfill\centering`). No slide table primitive owns width, alignment, or header style. Pipe tables in Markdown decks go through `table-widths.lua`, which leaves `AlignDefault` (left) on numeric columns. |
 | S5 | Caption, then a separate `Source:` line, then the footline: three stacked lines at the bottom (pp. 5–8, 13, 15). | `\RKDiagramCaption` and `\RKDiagramSource` each start their own paragraph. The theme's `\source` is hard-coded at 6.4 pt and the caption token is 7.5 pt, so both read as footnotes. |
 | S6 | On reference and source slides, wrapped lines do not align under the first line's text. | `\referenceitem` sets `\hangindent=5mm` but builds the label as `\textbullet\hspace{2mm}`. Its width is not 5 mm, so line 2 starts at a different x than line 1. |
-| S7 | The code line on p. 14 is bare monospace with no box. Pandoc's highlight colours are the default Kate palette, not the theme's. | Pandoc `Highlighting`/`Shaded` (`reportkit-pandoc.sty`) has an empty `Shaded` environment and fixed RGB token colours. The slides renderer has no code-surface treatment. |
+| S7 | The code line on p. 14 is bare monospace with no box. (The course decks contain no code blocks, only 39 inline `\texttt` uses, so this affects Markdown decks and future code slides, not this course.) Pandoc's highlight colours are the default Kate palette, not the theme's. | Pandoc `Highlighting`/`Shaded` (`reportkit-pandoc.sty`) has an empty `Shaded` environment and fixed RGB token colours. The slides renderer has no code-surface treatment. |
 
 Findings that **did not** hold, and are rejected:
 
@@ -57,7 +60,7 @@ Findings that **did not** hold, and are rejected:
   frame with the `content` role starts its header at the same y. The body
   starts at one of two fixed y positions, chosen by measuring the header. It
   is never centred.
-- **D2 — Plain Markdown frame titles use the assertion header.** The
+- **D2 — Plain Markdown frame titles use the assertion header.** (Not used by the course decks, which are direct TeX; it keeps Markdown decks consistent.) The
   adapter's Beamer `frametitle` template uses the same fonts, envelope, and
   fit logic as `assertionslide`. A Markdown `# Heading` and a TeX
   `assertionslide` then render identically.
@@ -320,11 +323,16 @@ Slides adapter, applied with `\AtBeginDocument`, because
 
 ## 6. Consumer-deck migration (separate session, outside this repo)
 
-After the engine ships, the sample deck improves on rebuild with no source
-edits: S1–S3, S5–S7 are fixed. S4 needs a deck-side change only where tables
-are hand-written `tabular`s inside a `diagram` fragment. In that case,
-replace the fragment's `tikzpicture`+`tabular` with `slidetable` and move
-the caption and source onto `evidenceslide`/`fullvisual`. Values, labels,
+After the engine ships, the course decks improve on rebuild with no source
+edits for S1–S3, S5 and S6. S4 needs a deck-side change because every
+evidence table is a `tabular` inside a `diagram` node. Replace that
+`diagram`+`\node`+`tabular` with `slidetable`, and pass the caption and
+source through the run-in caption (a `fullvisual[caption][source]` around
+the table, or new optional `caption`/`source` keys on `slidetable`; decide
+in phase 4). Change the generator, not its output, for the 10 tables that
+`publications/figures/spec11-cases/render.py` writes, and drop their local
+`\scriptsize`/`\arraystretch`/`\tabcolsep` overrides. Bump the decks'
+`reportkit.lock` to the engine release that ships these changes. Values, labels,
 and row order stay byte-identical. Mark the one proving cell with
 `\RKKey` (or `{.key}` in Markdown), and only where the deck's own text names
 it. Do this one week per session, per AGENTS.md session discipline, and
@@ -423,9 +431,39 @@ Each phase is shippable alone with its tests. Run one phase per session.
 
 ## 10. Open questions
 
+0. Should the course decks' `messageslide` frames that list sources
+   ("Practice sources", "Editorial references") move to `referenceslide`?
+   That is a deck-side authoring change, outside this spec.
+
 1. Is the `evidenceslide` claim downgrade (hero 23 pt → assertion
    18.5/16.5 pt with a hard length limit) acceptable as a breaking change?
    The alternative is a softer `PRESENTATION_EVIDENCE_CLAIM_LONG` warning
    for one minor release.
 2. Should `slidetable` also be offered to paged themes later? Here it is
    kept presentation-only on purpose.
+
+## Appendix A. Course-source verification
+
+Checked against `iancwm/quant-finance-data-engineering-course` at `5597739`.
+The supplied PDF was built from a later revision (its footer reads "Draft
+dated 10 December 2026"; HEAD still has "DRAFT for human verification"),
+but its frame structure matches Week 1's `report.tex` frame for frame.
+
+| PDF page | Frame label | Composition |
+| --- | --- | --- |
+| 1 | `cover` | `titleslide` |
+| 2, 9, 16, 18 | `practice-objective`, `reflection`, `practice-credits`, `editorial-references` | `messageslide` |
+| 3, 4, 10, 11, 12 | `course`, `reproduce`, `shell`, `connection`, `practice` | `assertionslide` + `cardgrid[columns=3]` |
+| 5, 6, 15 | `teaching-prediction`, `teaching-example`, `practice-result` | `evidenceslide` + `diagram` + `tabular` |
+| 7 | `spec11-case` | `evidenceslide` + `diagram` + `\scriptsize` `tabular` (generated) |
+| 8 | `spec11-consequence` | `evidenceslide` + `diagram` + boxed node |
+| 13 | `practice-path` | `evidenceslide` + `diagram` (3-node flow) |
+| 14 | `practice-debrief` | `assertionslide` + `cardgrid` + `\texttt` line + text |
+| 17 | `sources` | `closingslide` |
+
+Primitive counts across the 12 deck sources: `assertionslide` 83,
+`cardgrid[columns=3]` 80, `diagram` 65, `evidenceslide` 59,
+`messageslide` 53, `tabular` 38, `closingslide` 12, `referenceslide` 3
+(14 `\referenceitem`), `chartslide` 1, `tableslide` 1. There are no code
+blocks. So phases 1–4 (§8) carry almost all of the visible improvement for
+this course; phase 5 (code) can wait.
