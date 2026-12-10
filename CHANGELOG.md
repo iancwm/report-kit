@@ -7,6 +7,18 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- `evidenceslide` takes a teaching role:
+  `\begin{evidenceslide}[role=question]{…}`. The roles are `claim` (the
+  default, unchanged), `question`, `answer`, `worked` and `consequence`.
+  The role sets the header kicker and the label above the visual; the
+  layout is the same for every role.
+  - A `question` frame must be followed directly by an `answer` or
+    `consequence` frame, or the build stops with
+    `PRESENTATION_QUESTION_UNANSWERED`. An `answer` frame that does not
+    follow a question stops with `PRESENTATION_ANSWER_WITHOUT_QUESTION`.
+  - A `claim` headline ending in `?` logs the advisory
+    `PRESENTATION_CLAIM_IS_QUESTION`. Existing decks still build; pick a
+    role for each such slide to clear it.
 - Quiz primitives (`latex_templates/reportkit-quiz.sty`): `\quiztf` true/false
   items to circle, a `quizmc` multiple-choice environment, and an `answers`
   option that turns the same source into an answer key. Worked example in
@@ -127,6 +139,30 @@ tags on this repository, not a published package registry.
   latest build, so unfinished images are named at delivery.
 
 ### Changed
+- Slide figures, images and algorithms now set their caption and source as
+  one run-in line directly under the visual ("Figure n. caption · Source:
+  text") instead of a caption line, a separate 6.4 pt source line and then
+  the footline. Captions on slides use the 8.5 pt caption token, and visuals
+  are centred without the `center` list spacing that opened a 5 mm gap above
+  the caption. `fullvisual` and `architectureslide` place their visual at the
+  top of the frame. A new renderer hook, `\RKDiagramCaptionEnd`, closes
+  each visual's caption furniture (the paged renderer defines it empty).
+- **Breaking (presentation):** working slides now start at a fixed header
+  origin instead of being vertically centred. `assertionslide`,
+  `evidenceslide`, `referenceslide` and titled plain frames place their header
+  8 mm below the canvas top (`\RKTokPresentationHeaderTop`) and their body a
+  fixed `\RKTokPresentationHeaderGap` below the header. The header reserves
+  its measured height instead of the 24 mm maximum, which closes the 22 mm gap
+  that one-line titles left above card rows. `evidenceslide` claims use the
+  bounded assertion header (`Claim` kicker, standard or compact fit), not the
+  hero message size, so an over-long claim now raises
+  `PRESENTATION_ASSERTION_TOO_LONG`. Plain Beamer frame titles (Markdown
+  `# Heading`) use the same header and warn with
+  `PRESENTATION_FRAMETITLE_TOO_LONG` instead of failing. Message, title,
+  divider, metric and closing slides keep their centred composition. A frame
+  whose content only fitted because centring pushed it to the canvas top edge
+  now overruns the bottom and fails the media-box gate; shorten its content or
+  split the slide.
 - The editorial theme's `\RKTokFeatureCreditFont` token is now 7.6pt/9.4pt
   (was 6.6pt/8.2pt): image and table credits were reading disproportionately
   small next to the exhibits they caption.
@@ -175,6 +211,13 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- Slide bullet lists rendered with no visible markers, and any `enumerate`
+  list on a slide stopped the build with "TeX capacity exceeded": enumitem
+  (loaded by `reportkit-core`) replaces Beamer's lists but read label macros
+  Beamer leaves empty or self-referential. Both slides adapters now name
+  every list level's marker.
+- Wrapped `\referenceitem` lines now align under the first line's text; the
+  bullet label was narrower than the 5 mm hanging indent.
 - Publication type and theme choices now resolve their registered LuaLaTeX
   engine on the first build when `document.engine` is omitted.
 - `reportkit doctor --require full-build` accepts a working host with version

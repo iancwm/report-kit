@@ -123,6 +123,8 @@
 \renewcommand{\RKTokPresentationAssertionCompactFont}{\rkventure@displayface\fontsize{19pt}{22.5pt}\selectfont}
 \renewcommand{\RKTokPresentationAssertionDeckFont}{\fontsize{11pt}{13.5pt}\selectfont}
 \renewcommand{\RKTokPresentationAssertionHeaderMaxHeight}{27mm}
+\renewcommand{\RKTokPresentationHeaderTop}{8mm}
+\renewcommand{\RKTokPresentationHeaderGap}{4mm}
 \renewcommand{\RKTokPresentationDenseBodyFont}{\fontsize{10.5pt}{13pt}\selectfont}
 \renewcommand{\RKTokPresentationAnnotationFont}{\fontsize{9pt}{11pt}\selectfont}
 \renewcommand{\RKTokPresentationSourceFont}{\fontsize{7pt}{8.5pt}\selectfont}
@@ -139,5 +141,26 @@
 \renewcommand{\RKTokPresentationClosingFont}{\rkventure@displayface\fontsize{32pt}{36pt}\selectfont}
 \renewcommand{\RKTokPresentationRuleWidth}{2pt}
 \rk@presentationtokensloadedtrue
+
+% -----------------------------------------------------------------------------
+% Lists and stand-alone source lines (slides only)
+% -----------------------------------------------------------------------------
+% reportkit-core loads enumitem after Beamer, so enumitem, not Beamer's
+% templates, builds itemize and enumerate on slides. Its default labels read
+% \labelitemi and \labelenumi families, which Beamer leaves empty or
+% self-referential: bullets rendered empty, and any enumerate list stopped
+% the build with "TeX capacity exceeded" (\labelenumi expanded to itself).
+% Name every level here: a small Ink square, then en dashes, for itemize;
+% Ink numerals, letters and roman numerals for enumerate. enumitem's list
+% geometry already hangs wrapped lines under the item text.
+\setlist[itemize,1]{label={\textcolor{Ink}{\rule[.18em]{.42em}{.42em}}}}
+\setlist[itemize,2,3,4]{label={\textcolor{Muted}{\textendash}}}
+\setlist[enumerate,1]{label={\textcolor{Ink}{\arabic*.}}}
+\setlist[enumerate,2]{label={\textcolor{Ink}{\alph*.}}}
+\setlist[enumerate,3]{label={\textcolor{Ink}{\roman*.}}}
+\setlist[enumerate,4]{label={\textcolor{Ink}{\Alph*.}}}
+% A stand-alone \source on a slide matches the run-in caption line (the
+% paged \source in the common theme file stays unchanged).
+\renewcommand{\source}[1]{\par{\raggedright\sffamily\RKTokPresentationCaptionFont\color{Muted}Source:~#1\par}}
 
 \endinput

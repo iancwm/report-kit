@@ -110,8 +110,11 @@ def test_reportkit_slides_core_implements_every_renderer_hook() -> None:
         r"\renewcommand{\RKDiagramPlacementEnd}",
         r"\renewcommand{\RKDiagramCaption}",
         r"\renewcommand{\RKDiagramSource}",
+        r"\renewcommand{\RKDiagramCaptionEnd}",
     ):
         assert hook in core_text, f"reportkit-slides-core.sty is missing {hook}"
+    paged_text = (REPO / "latex_templates" / "reportkit-paged-core.sty").read_text(encoding="utf-8")
+    assert r"\renewcommand{\RKDiagramCaptionEnd}{}" in paged_text
     assert r"\rk@rendererhooksloadedtrue" in core_text
     # D8: decorative navigation is disabled in the public composition API.
     assert r"\setbeamertemplate{navigation symbols}{}" in core_text
