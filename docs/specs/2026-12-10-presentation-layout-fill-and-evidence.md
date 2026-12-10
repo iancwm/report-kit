@@ -13,7 +13,9 @@ against the engine, states their root causes in ReportKit's code, and
 replaces the external spec's mechanics with ones that fit the build system.
 Root causes were checked against the deck source in
 `iancwm/quant-finance-data-engineering-course` (`publications/weeks/week-NN/deck/report.tex`,
-direct TeX, `presentation` × `executive`); see Appendix A.
+direct TeX, `presentation` × `executive`); see Appendix A. Weeks 1, 4 and 6
+were rebuilt and measured as a baseline (56 frames); see Appendix B. Where
+the measurements contradict the critique, they win.
 
 ## 1. Problem
 
@@ -23,12 +25,13 @@ reproduced has an engine-level cause. None of them is caused by deck content.
 
 | # | Symptom in the PDF | Root cause in the engine |
 | --- | --- | --- |
-| S1 | Card frames (pp. 3, 4, 10–12, 14): the title sits at the top, the card row floats mid-slide, and 35–45% of the canvas is empty below it. | These frames are `assertionslide` + `cardgrid[columns=3]` (83 assertion slides, 80 three-column grids across 12 weeks). `assertionslide` always reserves the full `\RKTokPresentationAssertionHeaderMaxHeight` (24 mm) even for a one-line title (about 8 mm of ink), which leaves a ~16 mm dead band between title and cards. Beamer's default `[c]` vertical centring (the adapter never makes frames top-aligned) then centres header and cards together. The same two causes affect plain Markdown frames, which also fall back to Beamer's default frametitle template. |
+| S1 | Card frames (pp. 3, 4, 10–12, 14): the title sits at the top and the card row floats mid-slide. *Measured:* the empty space is **between title and cards** (22.5–22.7 mm on all 17 card slides), not below them; content already reaches 73–88% of the height. | These frames are `assertionslide` + `cardgrid[columns=3]` (83 assertion slides, 80 three-column grids across 12 weeks). `assertionslide` always reserves the full `\RKTokPresentationAssertionHeaderMaxHeight` (24 mm) even for a one-line title (about 8 mm of ink), which leaves a ~16 mm dead band between title and cards. Beamer's default `[c]` vertical centring (the adapter never makes frames top-aligned) then centres header and cards together. The same two causes affect plain Markdown frames, which also fall back to Beamer's default frametitle template. |
 | S2 | Card bottoms are ragged (pp. 3, 4, 12, 14). | `\carditem` (`reportkit-presentation.sty`) sizes each card on its own: natural height, or `\RKTokPresentationCardMinHeight` (22 mm) if that is taller. Cards in a row are never measured together. |
 | S3 | Claim/evidence frames (pp. 5–8, 13, 15): the claim is huge and wraps to 2 lines, and the `CLAIM` kicker sits about 2.5 mm from the canvas top, higher than every other title. | `evidenceslide` sets the claim in `\RKTokPresentationMessageFont` (23 pt, the *hero* role) instead of the working-slide assertion role. It also skips the measured header envelope that `assertionslide` uses, and since it does not reserve a header height, the frame's `[c]` centring moves it. |
 | S4 | Evidence tables are narrow and centred; the gap from the `EVIDENCE` label to the table is large; numbers are left-aligned; header styles differ between decks. | Evidence tables are author `tabular`s inside a TikZ `\node` in a `diagram` (38 tables across 12 weeks, all `l` columns with `\hline`; 10 of them are `\scriptsize` with `\arraystretch` 0.84, emitted by `publications/figures/spec11-cases/render.py`). `diagram` and `fullvisual` both centre at natural width (`\RKDiagramPlacementBegin` = `center` in `reportkit-slides-core.sty`; `fullvisual` = `\vfill\centering`). No slide table primitive owns width, alignment, or header style. Pipe tables in Markdown decks go through `table-widths.lua`, which leaves `AlignDefault` (left) on numeric columns. |
 | S5 | Caption, then a separate `Source:` line, then the footline: three stacked lines at the bottom (pp. 5–8, 13, 15). | `\RKDiagramCaption` and `\RKDiagramSource` each start their own paragraph. The theme's `\source` is hard-coded at 6.4 pt and the caption token is 7.5 pt, so both read as footnotes. |
 | S6 | On reference and source slides, wrapped lines do not align under the first line's text. | `\referenceitem` sets `\hangindent=5mm` but builds the label as `\textbullet\hspace{2mm}`. Its width is not 5 mm, so line 2 starts at a different x than line 1. |
+| S8 | *(Found in the baseline, not in the critique.)* On 9 of 14 evidence slides the `CLAIM` kicker sits 1.0–1.7 mm from the canvas top, inside the 8 mm safe margin; the rest sit at 3.2–8.4 mm. | The evidence column (kicker, 23 pt claim, rule, label, `diagram` with its `minspace`, caption, source) is about as tall as Beamer's text area. Beamer has no top margin without a headline, and `[c]` centring of a full-height column pins it to the edge. Fixed by D1/D3: a fixed 8 mm header origin, and a smaller claim. |
 | S7 | The code line on p. 14 is bare monospace with no box. (The course decks contain no code blocks, only 39 inline `\texttt` uses, so this affects Markdown decks and future code slides, not this course.) Pandoc's highlight colours are the default Kate palette, not the theme's. | Pandoc `Highlighting`/`Shaded` (`reportkit-pandoc.sty`) has an empty `Shaded` environment and fixed RGB token colours. The slides renderer has no code-surface treatment. |
 
 Findings that **did not** hold, and are rejected:
@@ -361,7 +364,9 @@ asserts the following with the PyMuPDF helpers in `tests/geometry.py`
   `assertionslide` title, and the `evidenceslide` `CLAIM` kicker all share
   that y.
 - **AC2 Body start.** The first body element is at 27 mm (one-line header)
-  or 36 mm (compact header). `messageslide`/`closingslide` headlines stay
+  or 36 mm (compact header). Title-to-body gap ≤ 6 mm on every `content`
+  frame (baseline: 22.5–22.7 mm on card slides). No glyph or rule is above
+  8 mm (baseline: 9 evidence slides at 1.0–1.7 mm). `messageslide`/`closingslide` headlines stay
   vertically centred (±3 mm of the canvas centre for a 1-line headline).
 - **AC3 Equal cards.** All filled card rectangles in a row have equal height
   (< 0.5 pt difference), and no card is shorter than its row minimum.
@@ -467,3 +472,32 @@ Primitive counts across the 12 deck sources: `assertionslide` 83,
 (14 `\referenceitem`), `chartslide` 1, `tableslide` 1. There are no code
 blocks. So phases 1–4 (§8) carry almost all of the visible improvement for
 this course; phase 5 (code) can wait.
+
+## Appendix B. Baseline measurements (weeks 1, 4, 6)
+
+Built on 2026-12-10 with `reportkit build` at engine commit `b0a1275` (the
+commit pinned in each deck's `reportkit.lock`), LuaLaTeX from
+`scripts/setup_tex.sh`. All three builds passed. The only diagnostics were
+5 hyperref "option already used" warnings per deck; there were no overfull
+boxes apart from one 0.6 pt `\vbox` in Week 1. Geometry was measured with
+PyMuPDF from the built PDFs. The footline band (bottom 6 mm) is excluded,
+and so are canvas-sized drawings.
+
+| Measure | Baseline | Target (this spec) |
+| --- | --- | --- |
+| Frames measured | 56: 17 `assertionslide` (all with `cardgrid`), 17 `messageslide`, 14 `evidenceslide`, 3 `titleslide`, 3 `closingslide`, 1 `visualtext`, 1 `referenceslide` | — |
+| Title → card row gap | 22.5–22.7 mm on all 17 card slides | ≤ 6 mm (AC2) |
+| Card slide content bottom | 73–88% of height | unchanged band; content moves up, gains height |
+| Card height spread in a row | > 1 mm on 10 of 17 slides; max 5.0 mm | < 0.5 pt (AC3) |
+| `CLAIM` kicker top | 1.0–1.7 mm on 9 of 14; 3.2–8.4 mm on the rest | 8 mm (AC1) |
+| Evidence claims wrapping to 2 lines at 23 pt | 5 of 14 | assertion fit; compact state |
+| Evidence table width | 40–62% of the 144 mm measure (8 tables) | 100% or 76% (AC4) |
+| Evidence table left offset | 27.6–43.2 mm from the text margin (centred) | 0 mm (AC4) |
+| `EVIDENCE` label → evidence gap | 9.1–11.9 mm | 2 mm + table header |
+| Evidence diagrams width | 73–82% of measure | unchanged (TikZ stays centred) |
+| Caption and source on separate lines | 15 of 15 frames with a figure | 0 (AC5) |
+| Message/closing content bottom | 54–78% | exempt (D8) |
+
+The Week 1 rebuild matches the critiqued PDF frame for frame. Week 4 is
+mostly `messageslide` (9 of 16 frames, discussion prompts) and has no card
+grids; it gains from S3/S4/S5/S8 but not from D4.
