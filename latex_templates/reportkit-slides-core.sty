@@ -77,23 +77,52 @@
 % content that overflows a frame is an authoring problem (split it across
 % frames) that a hook cannot silently fix by reserving space.
 \renewcommand{\RKReserveSpace}[1]{}
-% \begin{center}/\end{center} works identically inside a Beamer frame (it is
-% ordinary vertical-mode content); no frame-specific replacement is needed.
-\renewcommand{\RKDiagramPlacementBegin}{\begin{center}}
-\renewcommand{\RKDiagramPlacementEnd}{\end{center}}
+% Centre the visual in a plain group rather than a center environment: the
+% latter is a list and adds \topsep above and below, which on a slide opened
+% a 5 mm gap between the visual and its run-in caption line.
+\renewcommand{\RKDiagramPlacementBegin}{\par\begingroup\centering}
+\renewcommand{\RKDiagramPlacementEnd}{\par\endgroup}
 % The paged renderer's \RKDiagramCaption uses \captionof{figure}{...} from
 % the external "caption" package, which this core deliberately does not load
 % (D8: no paged caption behavior). Beamer already defines its own numbered
 % \figure counter (beamerbaselocalstructure.sty) with no external package
 % needed, so \refstepcounter{figure} plus a directly styled caption line
 % reproduces the same "Figure N. text" contract with no such package.
+%
+% On a slide, caption and source share one run-in line directly under the
+% visual ("Figure n. caption · Source: text"), so a frame never stacks a
+% caption line, a source line and the footline. \RKDiagramCaption therefore
+% steps the counter at once (a following \label still resolves) but only
+% stores the text; \RKDiagramSource typesets the joined line, and
+% \RKDiagramCaptionEnd typesets a caption that had no source.
+\newif\ifrk@slides@captionpending
+\newcommand{\rk@slides@captionnumber}{}
+\newcommand{\rk@slides@captiontext}{}
+\newcommand{\rk@slides@captionline}[1]{%
+  \par
+  {\raggedright\sffamily\RKTokPresentationCaptionFont\color{Muted}#1\par}%
+}
 \renewcommand{\RKDiagramCaption}[1]{%
   \refstepcounter{figure}%
-  {\sffamily\RKTokPresentationCaptionFont\color{Muted}\textbf{Figure \thefigure.}~#1\par}%
+  \xdef\rk@slides@captionnumber{\thefigure}%
+  \gdef\rk@slides@captiontext{#1}%
+  \global\rk@slides@captionpendingtrue
 }
-% \source is theme-owned (reportkit-core.sty's contract; every theme's
-% common package defines it) and renderer-neutral already -- reused as-is.
-\renewcommand{\RKDiagramSource}[1]{\source{#1}}
+\renewcommand{\RKDiagramSource}[1]{%
+  \ifrk@slides@captionpending
+    \global\rk@slides@captionpendingfalse
+    \rk@slides@captionline{\textbf{Figure \rk@slides@captionnumber.}~\rk@slides@captiontext
+      \ \textperiodcentered\ \textit{Source:}~#1}%
+  \else
+    \rk@slides@captionline{\textit{Source:}~#1}%
+  \fi
+}
+\renewcommand{\RKDiagramCaptionEnd}{%
+  \ifrk@slides@captionpending
+    \global\rk@slides@captionpendingfalse
+    \rk@slides@captionline{\textbf{Figure \rk@slides@captionnumber.}~\rk@slides@captiontext}%
+  \fi
+}
 \rk@rendererhooksloadedtrue
 
 \endinput

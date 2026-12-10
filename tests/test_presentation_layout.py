@@ -1,7 +1,8 @@
 """Rendered-geometry checks for presentation working-frame layout.
 
-Covers the header origin and top anchoring in
-docs/specs/2026-12-10-presentation-layout-fill-and-evidence.md (AC1, AC2).
+Covers docs/specs/2026-12-10-presentation-layout-fill-and-evidence.md:
+header origin and top anchoring (AC1, AC2), the run-in caption/source line
+(AC5), and reference/list hanging indents (AC8).
 PyMuPDF reports text boxes from the font's ascender, which sits above the
 TeX line box; the checks therefore compare baselines across frames and keep
 absolute bounds loose enough for that difference.
@@ -137,6 +138,78 @@ def test_sparse_message_slide_stays_vertically_centred(layout_pdf) -> None:
 
 def test_overlong_plain_frame_title_warns_instead_of_failing(layout_pdf) -> None:
     doc, log = layout_pdf
-    assert len(doc) == 7
+    assert len(doc) == 10
     assert "PRESENTATION_FRAMETITLE_TOO_LONG" in log
     assert "PRESENTATION_ASSERTION_TOO_LONG" not in log
+
+
+def _lines(page):
+    return [
+        (line["bbox"], "".join(span["text"] for span in line["spans"]))
+        for block in page.get_text("dict")["blocks"]
+        for line in block.get("lines", [])
+    ]
+
+
+def test_caption_and_source_share_one_line_under_the_evidence(layout_pdf) -> None:
+    doc, _ = layout_pdf
+    lines = _lines(doc[2])
+    caption = [bbox for bbox, text in lines if text.startswith("Figure 1.")]
+    assert len(caption) == 1
+    joined = next(text for _, text in lines if text.startswith("Figure 1."))
+    assert "Source:" in joined
+    assert not [text for _, text in lines if text.startswith("Source:")]
+    evidence_bottom = max(bbox[3] for bbox, text in lines if text.startswith("Input reordered"))
+    gap = (caption[0][1] - evidence_bottom) / MM
+    # Baseline before the change: a separate source line 7 mm under the caption.
+    assert 1.0 < gap < 4.0, f"evidence-to-caption gap {gap:.1f} mm"
+    # Flush left with the text margin, never centred under the visual.
+    assert abs(caption[0][0] / MM - 8.0) < 0.5
+
+
+def test_evidence_follows_its_label_closely(layout_pdf) -> None:
+    doc, _ = layout_pdf
+    lines = _lines(doc[2])
+    label_bottom = next(bbox[3] for bbox, text in lines if text == "EVIDENCE")
+    table_top = min(bbox[1] for bbox, text in lines if text.startswith("Input sequence"))
+    # Baseline before the change: 9.1-11.9 mm.
+    assert (table_top - label_bottom) / MM < 4.0
+
+
+def test_caption_without_source_is_still_typeset(layout_pdf) -> None:
+    doc, _ = layout_pdf
+    texts = [text for _, text in _lines(doc[8])]
+    assert any(text.startswith("Figure 2.") and "Caption without a source." in text for text in texts)
+    assert not any("Source:" in text for text in texts)
+
+
+def test_wrapped_reference_item_hangs_under_its_first_line_text(layout_pdf) -> None:
+    doc, _ = layout_pdf
+    page = doc[4]
+    first = _first(page, "Third source")
+    second = _first(page, "hanging indent")
+    assert abs(first["bbox"][0] - second["bbox"][0]) < 0.3 * MM
+
+
+def test_bullets_are_visible_and_wrapped_items_hang_under_the_text(layout_pdf) -> None:
+    doc, _ = layout_pdf
+    page = doc[7]
+    first = _first(page, "A long item")
+    second = next(span for span in _spans(page) if span["bbox"][1] > first["bbox"][3] - 1 and not span["text"].startswith("A long"))
+    assert abs(first["bbox"][0] - second["bbox"][0]) < 0.3 * MM
+    markers = [
+        drawing["rect"] for drawing in page.get_drawings()
+        if drawing.get("fill") and drawing["rect"].width < 3 * MM and drawing["rect"].x1 < first["bbox"][0]
+    ]
+    # Baseline before the change: Beamer's default markers drew invisibly.
+    assert len(markers) == 2
+    assert all(rect.width > 0.5 * MM for rect in markers)
+
+
+def test_numbered_list_compiles_with_visible_numbers(layout_pdf) -> None:
+    doc, _ = layout_pdf
+    texts = [text for _, text in _lines(doc[9])]
+    # Baseline before the change: any enumerate stopped the build with
+    # "TeX capacity exceeded" (\labelenumi expanded to itself).
+    assert "1. First step." in texts or any(text.startswith("1.") for text in texts)
+    assert any("Second step." in text for text in texts)

@@ -127,6 +127,14 @@ tags on this repository, not a published package registry.
   latest build, so unfinished images are named at delivery.
 
 ### Changed
+- Slide figures, images and algorithms now set their caption and source as
+  one run-in line directly under the visual ("Figure n. caption · Source:
+  text") instead of a caption line, a separate 6.4 pt source line and then
+  the footline. Captions on slides use the 8.5 pt caption token, and visuals
+  are centred without the `center` list spacing that opened a 5 mm gap above
+  the caption. `fullvisual` and `architectureslide` place their visual at the
+  top of the frame. A new renderer hook, `\RKDiagramCaptionEnd`, closes
+  each visual's caption furniture (the paged renderer defines it empty).
 - **Breaking (presentation):** working slides now start at a fixed header
   origin instead of being vertically centred. `assertionslide`,
   `evidenceslide`, `referenceslide` and titled plain frames place their header
@@ -191,6 +199,13 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- Slide bullet lists rendered with no visible markers, and any `enumerate`
+  list on a slide stopped the build with "TeX capacity exceeded": enumitem
+  (loaded by `reportkit-core`) replaces Beamer's lists but read label macros
+  Beamer leaves empty or self-referential. Both slides adapters now name
+  every list level's marker.
+- Wrapped `\referenceitem` lines now align under the first line's text; the
+  bullet label was narrower than the 5 mm hanging indent.
 - Publication type and theme choices now resolve their registered LuaLaTeX
   engine on the first build when `document.engine` is omitted.
 - `reportkit doctor --require full-build` accepts a working host with version

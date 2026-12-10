@@ -41,7 +41,7 @@ Plain body text.
 \begin{referenceslide}{Sources and use}
 \referenceitem{First source.}
 \referenceitem{Second source.}
-\referenceitem{Third source.}
+\referenceitem{Third source, a deliberately long reference entry that must wrap onto a second line so the hanging indent can be measured against the first line's text.}
 \end{referenceslide}
 \end{frame}
 % 6: sparse hero message stays centred.
@@ -53,5 +53,25 @@ Short supporting line.
 % 7: an over-long plain frame title warns instead of failing the build.
 \begin{frame}{This plain frame title is deliberately far too long to fit the compact headline envelope of a working slide, so it must warn rather than stop the build of a legacy deck that predates the header contract entirely}
 Body.
+\end{frame}
+% 8: a bullet list whose first item wraps.
+\begin{frame}{Bullet list}
+\begin{itemize}
+\item A long item that wraps onto a second line, so the wrapped text can be compared with the first line's text and with the visible marker.
+\item Short item.
+\end{itemize}
+\end{frame}
+% 9: a full visual with a caption and no source (the caption flush path).
+\begin{frame}
+\begin{fullvisual}[Caption without a source.]
+\begin{tikzpicture}\draw (0,0) rectangle (4,1);\end{tikzpicture}
+\end{fullvisual}
+\end{frame}
+% 10: a numbered list (this stopped the build before list labels were named).
+\begin{frame}{Numbered list}
+\begin{enumerate}
+\item First step.
+\item Second step.
+\end{enumerate}
 \end{frame}
 \end{document}

@@ -262,8 +262,10 @@
     \PackageError{reportkit-presentation}{PRESENTATION_REFERENCES_OVERFLOW}{%
       More than eight references were supplied; continue on another referenceslide.}%
   \fi
+  % The label occupies exactly the hanging indent, so a wrapped line starts
+  % under the first line's text, not under the bullet.
   \par\noindent\hangindent=5mm\hangafter=1
-  {\color{Accent}\textbullet}\hspace{2mm}#1\par\vspace{1.2mm}%
+  \makebox[5mm][l]{\color{Accent}\textbullet}#1\par\vspace{1.2mm}%
 }
 
 % <reportkit-contract>
@@ -484,14 +486,18 @@
 % -----------------------------------------------------------------------------
 % reportkit-contract: internal
 \NewDocumentCommand{\rkpresentation@fullvisual@start}{O{} O{}}{%
-  \vfill
+  \par
   \centering
 }
+% The visual sits at the top of the frame's body with its run-in caption and
+% source line directly beneath it, not pushed to the frame bottom.
 % reportkit-contract: internal
 \NewDocumentCommand{\rkpresentation@fullvisual@end}{O{} O{}}{%
-  \vfill
+  \par
   \ifstrempty{#1}{}{\RKDiagramCaption{#1}}%
   \ifstrempty{#2}{}{\RKDiagramSource{#2}}%
+  \RKDiagramCaptionEnd
+  \rkpresentation@anchortop
 }
 % <reportkit-contract>
 % {"kind":"composition","description":"Fullvisual","arguments":[{"name":"caption","type":"text","description":"Optional caption, typeset the same way a diagram's is."},{"name":"source","type":"text","description":"Optional source line."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."}],"example":"\\begin{frame}\n\\begin{fullvisual}[][]\nExample content.\n\\end{fullvisual}\n\\end{frame}","stability":"stable","since":"1.9.3"}

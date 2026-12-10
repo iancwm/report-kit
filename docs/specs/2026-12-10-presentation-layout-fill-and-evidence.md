@@ -1,6 +1,6 @@
 # Presentation layout: frame fill, equal cards, and evidence furniture
 
-**Status:** Phase 1 implemented (header origin, top anchoring, bounded claim); phases 2–6 proposed
+**Status:** Phases 1–2 implemented (header origin and top anchoring; run-in caption, references and lists); phases 3–6 proposed
 **Date:** 2026-12-10
 **Scope:** `presentation` structure; `executive` slides adapter (tokens are
 mirrored in `venture` so the shared token contract stays complete)
@@ -425,6 +425,7 @@ Each phase is shippable alone with its tests. Run one phase per session.
 2. **Run-in caption/source, references, lists** (§5.5, §5.6): AC5, AC8.
    *Moved ahead of equal cards: it recovers the ~7 mm that Week 9 p. 5 needs
    to fit again (Appendix C).*
+   *Done; see Appendix D.*
 3. **Equal-height cards** (§5.3): AC3.
 4. **Slide tables + Markdown filter + `\RKKey`** (§5.4): AC4.
 5. **Code surface** (§5.7): AC6.
@@ -545,3 +546,40 @@ puts the last line at about 85 mm, clear of the footline text at 86.7 mm but
 inside the 6 mm footline band. Alternatively, the deck can move the prompt to the
 next frame. Until one lands, do not bump Week 9's `reportkit.lock` to this
 engine.
+
+## Appendix D. Phase 2 results
+
+Implemented in `reportkit-slides-core.sty` (stored caption, joined
+caption/source line, `\RKDiagramCaptionEnd`, list-free centring),
+`reportkit-core.sty` and `reportkit-paged-core.sty` (the new hook; paged is a
+no-op), the four callers (`diagram`, image slots, `algorithmblock`,
+`fullvisual`), `\referenceitem`, and both slides adapters (slide `\source`,
+list markers, executive caption token 8.5/10.5 pt). Six tests were added to
+`tests/test_presentation_layout.py` (14 in total); the renderer-hook test
+now covers the new hook in both cores.
+
+Deviations from §5.5–5.6, found while implementing:
+
+- **Lists:** Beamer's list templates have no effect on slides, because
+  `reportkit-core` loads enumitem after Beamer and enumitem replaces Beamer's
+  `itemize`/`enumerate`. Its labels read `\labelitemi`/`\labelenumi`,
+  which Beamer leaves empty or self-referential. Before this phase, bullets
+  were **invisible** and any `enumerate` on a slide **stopped the build**
+  ("TeX capacity exceeded"). The adapters now set every level's label with
+  `\setlist`. Wrapped list lines already hung correctly (13.27 vs 13.39 mm),
+  so no geometry change was needed.
+- **Spacing:** slide visuals are now centred in a plain group instead of a
+  `center` environment, whose list `\topsep` left 5.4 mm between a table and
+  its caption line (now 2.2 mm).
+
+All 12 course decks rebuilt (229 frames, same toolchain caveat as Appendix
+B):
+
+| Measure | After phase 1 | After phase 2 |
+| --- | --- | --- |
+| Deck builds passing | 11 of 12 (Week 9 p. 5 overflow) | 12 of 12 |
+| Caption and source on separate lines | all 63 visuals that have both | 0 (6 joined lines wrap after " · " in narrow `visualtext`/`chartslide` columns) |
+| `EVIDENCE` label → evidence | 9.1–11.9 mm (baseline) | 2.2–3.2 mm (59 frames) |
+| Content lower than 84 mm | — | none |
+
+Week 9 p. 5 fits again: its prompt ends above the footline.

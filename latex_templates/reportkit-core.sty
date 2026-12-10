@@ -183,6 +183,11 @@
 \newcommand{\RKDiagramPlacementEnd}{\rk@rendererhookerror{\RKDiagramPlacementEnd}}
 \newcommand{\RKDiagramCaption}[1]{\rk@rendererhookerror{\RKDiagramCaption}}
 \newcommand{\RKDiagramSource}[1]{\rk@rendererhookerror{\RKDiagramSource}}
+% Ends a visual's caption/source furniture. Every caller of \RKDiagramCaption
+% calls this once after its optional \RKDiagramSource, so a renderer that
+% joins caption and source into one line (slides) can emit a caption that
+% had no source; renderers that typeset each part immediately define it empty.
+\newcommand{\RKDiagramCaptionEnd}{\rk@rendererhookerror{\RKDiagramCaptionEnd}}
 \newif\ifrk@rendererhooksloaded
 \rk@rendererhooksloadedfalse
 % Called by reportkit.cls (or a future slides class) immediately after its
