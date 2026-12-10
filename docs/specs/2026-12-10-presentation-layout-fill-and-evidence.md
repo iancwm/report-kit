@@ -477,7 +477,11 @@ this course; phase 5 (code) can wait.
 
 Built on 2026-12-10 with `reportkit build` at engine commit `b0a1275` (the
 commit pinned in each deck's `reportkit.lock`), LuaLaTeX from
-`scripts/setup_tex.sh`. All three builds passed. The only diagnostics were
+`scripts/setup_tex.sh`. The toolchain was **not** the pinned image: Ubuntu
+24.04 with TeX Live 2023 (LuaHBTeX 1.17.0) rather than Debian 13 with TeX
+Live 2025. Expect sub-millimetre differences, not structural ones; re-measure
+in the pinned container (`scripts/reportkit_container.py`) before using these
+numbers as hard test thresholds. All three builds passed. The only diagnostics were
 5 hyperref "option already used" warnings per deck; there were no overfull
 boxes apart from one 0.6 pt `\vbox` in Week 1. Geometry was measured with
 PyMuPDF from the built PDFs. The footline band (bottom 6 mm) is excluded,
