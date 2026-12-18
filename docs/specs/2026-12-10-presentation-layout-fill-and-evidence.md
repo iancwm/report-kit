@@ -1,6 +1,6 @@
 # Presentation layout: frame fill, equal cards, and evidence furniture
 
-**Status:** Phases 1–3 implemented (header origin and top anchoring; run-in caption, references and lists; teaching roles, see D9 and §5.8); phases 4–7 proposed
+**Status:** Phases 1–3 implemented (header origin and top anchoring; run-in caption, references and lists; teaching roles, see D9 and §5.8; shipped in #89). Phases 4–7 are superseded by `docs/specs/2026-12-18-presentation-review-sprint-engine.md` (items A2, A5, A6, A8).
 **Date:** 2026-12-10
 **Scope:** `presentation` structure; `executive` slides adapter (tokens are
 mirrored in `venture` so the shared token contract stays complete)

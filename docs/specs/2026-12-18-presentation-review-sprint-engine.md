@@ -1,0 +1,432 @@
+# Sprint A (engine): presentation review follow-up
+
+**Status:** Proposed
+**Date:** 2026-12-18
+**Repository:** `iancwm/report-kit` (this repository)
+**Companion:** Sprint B (content) in `iancwm/quant-finance-data-engineering-course`,
+`docs/plans/2026-12-18-deck-review-remediation-sprint.md`
+**Supersedes:** phases 4–7 of
+`docs/specs/2026-12-10-presentation-layout-fill-and-evidence.md`. Those
+phases are folded in below as A2, A5, A6 and A8. Phases 1–3 of that spec
+shipped in #89 and are not reopened here.
+
+## 1. Origin and method
+
+Other agents reviewed the 12 course decks built with phases 1–2 (the
+`course-decks-phase2.zip` PDFs). Their output was a release spec, "Slide Deck
+Review, Remediation, and Release QA". It reconciles a Week 1–2 review, a
+defect audit and a pedagogical defence, and it says its later-week examples
+are leads to verify. Per `skills/review-triage`, every claim was checked
+against the deck sources and those PDFs on 2026-12-18. **Appendix A**
+records each one as engine work, content work, verified false, or a human
+decision.
+
+The review's items split cleanly:
+
+- **This sprint (engine):** anything a second ReportKit deck would also need:
+  - release gating and the running footer;
+  - table typography and the overflow rule;
+  - a takeaway/prompt bar;
+  - an in-frame reveal;
+  - speaker notes;
+  - a code surface;
+  - equal cards;
+  - render-QA lints.
+- **Sprint B (content):** anything that is true only of this course:
+  - one figure with overlapping boxes;
+  - generator drift;
+  - slide merges and Week 1's length;
+  - artifacts per week;
+  - notes text;
+  - draft-marker removal at release.
+
+Several review items are **verified false** against the source. They need no
+work:
+
+- Greek confusables;
+- a missing `≤`;
+- `$…$` math-mode identifiers;
+- a two-page Week 2 deck;
+- shifted rows (`b0`, `r0` and `t0` are real IDs).
+
+Appendix A has the evidence for each.
+
+## 2. Measurements behind the decisions
+
+These come from the 12 phase-2 PDFs: 229 pages, executive theme, 160 × 90 mm
+canvas. A "10-inch equivalent" multiplies by 1.5875 (254 mm ÷ 160 mm), so
+sizes can be compared with the review's PowerPoint-scale numbers.
+
+| Role | Canvas size | 10-inch equivalent | Review's target |
+|---|---|---|---|
+| Assertion/claim title | 18.4 pt | 29 pt | 32–40 pt |
+| Hero message | 22.9 pt | 36 pt | — |
+| Body | 10.9 pt | 17 pt | 18–22 pt |
+| Captions, dense card text | 8.0–8.5 pt | 13 pt | 12–14 pt (captions) |
+| Smallest table cells (`\scriptsize`) | 7.0 pt | 11 pt | 14–16 pt minimum |
+| Footer | 8 pt | 13 pt | 10–11 pt |
+
+About 23% of non-footer text is set at 8.5 pt or less.
+
+**Conclusion:** the title is not too small; the evidence is. With tables at
+7 pt, the title is 2.6× the evidence. That breaks the review's own rule
+(title at most about 2× evidence) without any change to titles. A2 fixes the
+evidence end.
+
+**Table fit.** On a claim/evidence frame the evidence canvas starts at about
+39 mm. The body must end by 82 mm, and the run-in caption takes about 5 mm,
+which leaves about 38 mm. The generated case tables have 10 data rows plus a
+header. At a 9 pt floor (about 14 pt equivalent, 3.9 mm per row) they need
+about 43 mm, so they cannot fit by any spacing tweak. A2 makes the engine
+refuse to shrink. Sprint B reshapes those tables to one row per entity:
+5 rows, about 23 mm.
+
+**Sparsity.** 46 of 229 pages carry fewer than 30 words.
+
+- Most are allowed: title (12), closing, reference and source slides.
+- About 15 are prompt-only "Review the evidence"/"Predict…" message
+  slides, or evidence slides with a small visual and an empty lower half
+  (for example, Week 1 p. 13).
+
+## 3. Decisions
+
+- **DA1 — Keep the title scale; raise the evidence floor.** Titles stay at
+  the phase-1 sizes. Slide tables get a 9 pt minimum (about 14 pt at
+  10 inches) and are never shrunk below it. Content that does not fit is
+  split or reshaped by the author, never shrunk by the engine. This meets
+  the review's "no global shrinking" and "title ≤ about 2× evidence" rules
+  together.
+- **DA2 — Draft status is profile data, not deck text.** The running footer
+  shows the status of the selected profile. The `release` profile shows none
+  and refuses configured draft markers in the PDF text. Removing the marker
+  becomes a deliberate release build, not a source edit.
+- **DA3 — One answer mechanism per question, two ways to place it.** The
+  phase-3 rule stands: a question's answer is withheld. It may now be given
+  either on the next frame (phase 3) or in the same frame behind a reveal
+  (A4). A handout build shows the revealed state. This is the feasible form
+  of the review's "merge predict/reveal with reveal-on-click": the live deck
+  still withholds the answer, and the handout has fewer pages.
+- **DA4 — Prompts and takeaways are part of a working slide, not slides of
+  their own.** An optional bottom bar carries one takeaway or one prompt.
+  The engine provides it; the course decides where to use it (Sprint B).
+- **DA5 — Notes leave the slide.** Speaker notes are authored beside the
+  frame, never rendered on it, and exported as a sidecar file.
+- **DA6 — QA findings are lints with codes.** Render-QA checks report
+  through the existing diagnostics system. They block only under the
+  `release` profile, and only where the check is reliable.
+
+## 4. Work items
+
+Each item is one session per AGENTS.md. Diagnostics are new
+`PRESENTATION_*` (TeX) or `RK_*` (Python) codes. Every item updates the
+contract JSON, runs `./reportkit docs --write`, adds a CHANGELOG entry, and
+extends `tests/test_presentation_layout.py` or a Python test.
+
+### A1 — Running footer and release gate (DA2)
+
+Files:
+
+- `latex_templates/themes/reportkit-theme-executive-slides.sty` and the
+  venture adapter (footline);
+- `python_scripts/reportkit/config.py` and `publication_validation.py`
+  (profiles);
+- `python_scripts/reportkit/inspect` or the build report (text gate).
+
+Behaviour:
+
+1. **Footline slots:**
+   - left: `\setreportkitfooter` text and a short running title
+     (`\insertshorttitle`, for example "Week 1 · Reproducible workflow");
+   - right: the page number;
+   - between them, only on profiles that set one: a status tag (for
+     example "Draft").
+
+   The footer stays one line at the footline token size. The executive
+   footer size moves from 8 pt to 7 pt (11 pt at 10 inches), within the
+   review's 10–11 pt.
+2. **Status from config:** `publication.yaml` gains an optional `status`
+   per profile (default: `draft` → "Draft"; `release` → empty). Direct-TeX
+   decks keep working: `\setreportkitversion{…}` still overrides, but
+   `reportkit check` logs the advisory `RK_STATUS_IN_SOURCE` when a direct-TeX
+   source hard-codes a draft marker that the profile could supply.
+3. **Release text gate:** `publication.yaml` gains `release.forbid_text: [regex,
+   …]`. Under `--profile release`, after the build, the extracted PDF text is
+   searched. Any match emits `RK_RELEASE_FORBIDDEN_TEXT` (error) with the page
+   numbers. The default list is empty: the engine does not guess a project's
+   markers. Draft profiles report matches as info only.
+
+Tests:
+
+- the footline shows title, status and page on a draft build;
+- a release build shows no status;
+- the forbidden pattern fails a release build and passes a draft build;
+- the existing footer fixtures still pass.
+
+### A2 — Slide tables with a typographic floor (was §5.4; DA1)
+
+This is §5.4 of the 2026-12-10 spec (`slidetable`, Markdown filter, `\RKKey`)
+with these changes:
+
+- **Floor token:** `\RKTokPresentationTableFont` is at least 9 pt/11 pt
+  (executive) and is never scaled by the engine. Add `\RKTokPresentationTableMinRowHeight`.
+- **Overflow:** if the table's natural height exceeds the space left in the
+  frame, raise `PRESENTATION_TABLE_OVERFLOW` (error). The message names the row
+  count that fits. Do not shrink. Measure the height in the slides renderer,
+  as `fitheader` does for headers.
+- **Column roles:** `slidetable` column spec letters:
+  - `t` text (left);
+  - `n` numeric (right-aligned, tabular figures);
+  - `i` identifier: monospace (Libertinus Mono, already embedded in the
+    decks), left-aligned. IDs such as `b0`, `r0`, `E0004` and `2024-01-02`
+    then read unambiguously (the review's confusable concern);
+  - `u` units are carried in the header text by the author. No engine
+    work.
+- **Changed-cell mark:** `\RKKey{…}` (one per frame) gets a filled Accent
+  band plus a bold weight, so it does not rely on colour alone. An optional
+  `\RKKeyNote{…}` places a short annotation under the table on the caption
+  line (run-in, before the caption).
+- **Caption/source:** `slidetable` takes `caption`/`source` keys and uses the
+  phase-2 run-in caption.
+
+Tests:
+
+- AC4 of the 2026-12-10 spec;
+- the 9 pt floor (span size ≥ 9.0 on table cells);
+- an 11-row fixture inside `evidenceslide` stops with
+  `PRESENTATION_TABLE_OVERFLOW`, and a 6-row one fits;
+- `i` columns render in the mono font;
+- `\RKKey` has a fill and a bold span.
+
+### A3 — Takeaway and prompt bar (DA4)
+
+The `assertionslide` and `evidenceslide` options gain one of:
+
+- `takeaway={…}`: a bottom bar labelled "Takeaway";
+- `prompt={…}`: a bottom bar labelled by role, defaulting to "Your turn";
+  `role=question` frames use "Predict".
+
+Layout:
+
+- The bar is one or two lines at the body-small size.
+- It is anchored to the bottom of the body area (it ends at 82 mm). Content
+  above it stays top-anchored (phase 1), so the bar uses the empty lower
+  third that the review calls "floating in white space".
+- A bar that would overlap content raises `PRESENTATION_BAR_COLLISION` (error).
+- At most one bar per frame. Both keys together raise
+  `PRESENTATION_BAR_CONFLICT`.
+
+This is what Sprint B uses to merge the prompt-only message slides into
+their evidence slides.
+
+Tests:
+
+- the bar's baseline is at a fixed y;
+- a bar with a tall body raises the collision error;
+- the bar is excluded from the AC7 fill computation (it is chrome, not
+  evidence fill).
+
+### A4 — In-frame reveal for questions (DA3)
+
+- A new environment, `\begin{answer}…\end{answer}`, is valid only inside
+  `\begin{evidenceslide}[role=question]`. It uses a Beamer overlay
+  (`\onslide<2->`) so the live PDF shows the question page, then the page
+  with the answer.
+- The pairing rule from phase 3 is satisfied by either an in-frame `answer`
+  or a next-frame `answer`/`consequence`. Having both raises
+  `PRESENTATION_QUESTION_ANSWERED_TWICE`.
+- **Handout:** a new profile key `presentation.mode: handout` passes Beamer's
+  `handout` option. Overlays collapse, so each question frame prints once,
+  with its answer. `reportkit build --profile handout` therefore gives the
+  standalone revision copy the review asks for, without a second source.
+- The answer block reserves its space on the question page (no reflow), so
+  the page does not jump when the answer appears.
+- The footer page number is the frame number, unchanged between overlay
+  pages.
+- **AC10 note:** under overlays, "page count unchanged" becomes "frame count
+  unchanged". Update the invariant wording and the regression helper.
+
+Tests:
+
+- live build: 2 pages for a question with an in-frame answer, and the
+  answer text appears only on page 2;
+- handout build: 1 page with the answer;
+- an `answer` outside a question frame raises an error;
+- both answer mechanisms on one question raise the twice error.
+
+### A5 — Code surface (was §5.7; DA1)
+
+This is §5.7 of the 2026-12-10 spec, raised in priority. The decks have no
+code today, but Sprint B adds 3–8-line artifacts (review §5). Additions:
+
+- `PRESENTATION_CODE_TOO_LONG` (warning) above 8 lines, and an error when the
+  block would overflow the frame. Never wrap, never shrink.
+- An optional `command=` key prints a one-line "Run:" header in mono above
+  the block. An optional `output=` key prints an expected-output line below
+  it (for example, `exit 0`, or a row count).
+- Inline `\RKCode{…}` gives monospace for paths, identifiers and SQL keywords
+  in running text and TikZ nodes. It is a thin wrapper over `\texttt` with
+  the theme's code colour. TikZ styles in decks can use it (Sprint B).
+
+Tests: AC6, plus the line-count warning, the overflow error, and the
+command/output lines.
+
+### A6 — Equal-height card rows (was §5.3)
+
+Unchanged from §5.3 / AC3 of the 2026-12-10 spec.
+
+### A7 — Speaker notes sidecar (DA5)
+
+- `\speakernote[answer={…}, failure={…}, command={…}, handout={…}]{free text}`
+  inside a frame. Nothing is rendered on the slide.
+- The engine writes `\jobname.notes.json`: one entry per frame with frame
+  number, title, role and the fields. The build copies it to the output
+  directory beside the PDF as `<slug>-notes.json`.
+- `reportkit notes <pdf|project>` renders the sidecar as Markdown, and
+  optionally as a notes PDF (a plain technical-report page per frame). That
+  is a later item if wanted; JSON and Markdown suffice for this sprint.
+- `presentation.require_notes: true` in `publication.yaml` makes
+  `reportkit check` report each content frame without a note as
+  `RK_NOTES_MISSING`: a warning on draft profiles, an error on `release`.
+  Content frames are those with surface `content`; title, divider, closing
+  and reference frames are exempt.
+- No Beamer `\note` pages are used. They change page count and need a
+  second build, and nothing in the current pipeline needs them.
+
+Tests:
+
+- the sidecar lists frames and fields;
+- frames without notes are reported when required;
+- the PDF is byte-identical with and without notes, after normalising its
+  creation date.
+
+### A8 — Render-QA lints and the fill audit (was phase 6/AC7; DA6)
+
+These go in `reportkit inspect` (presentation profile), using the PyMuPDF
+helpers in `tests/geometry.py` promoted into the package.
+
+| Code | Check | Severity |
+|---|---|---|
+| `RK_SLIDE_SPARSE` | Content frame whose lowest content ends above 55 mm with no bar, or under 30 words with no visual (AC7) | warning |
+| `RK_SLIDE_BOX_OVERLAP` | Two stroked or filled rectangles that intersect without one containing the other; or a text span crossing a rectangle edge | warning; error on `release` |
+| `RK_SLIDE_TEXT_OUTSIDE` | A text span outside the body area (the existing media-box check, widened to the 8 mm safe margin) | error |
+| `RK_SLIDE_DUPLICATE_TEXT` | The same sentence of 4 or more words appears twice on one page (for example, a caption baked into an image and repeated in the source line) | info |
+| `RK_SLIDE_SMALL_TEXT` | A span below the theme's table floor (9 pt) outside chrome | warning |
+
+- `reportkit render --contact-sheet --scale 0.5` writes one sheet per deck
+  at half size, for the review's "50% zoom" check. The sheet is an aid, not
+  a recorded visual review: `reportkit review` still records the human
+  pass.
+- The thresholds (55 mm, 30 words, 9 pt) are theme tokens, so another theme
+  can tune them.
+
+Tests: one fixture page per code, plus a clean fixture with no findings. On
+the phase-2 course PDFs, `RK_SLIDE_BOX_OVERLAP` must fire on Week 4 p. 4.
+That is the known overlap (see Appendix A), recorded as a regression sample;
+do not commit course PDFs to this repository.
+
+### A9 — Docs and closing audit (was phase 7)
+
+- `references/presentation-authoring.md`:
+  - table floor and column roles;
+  - takeaway/prompt bar;
+  - in-frame answer and handout profile;
+  - code surface;
+  - speaker notes;
+  - release profile and forbidden text.
+- AC9–AC11 of the 2026-12-10 spec, run on the fixture and one course deck.
+  Visual review via `reportkit review`; if page images cannot be viewed,
+  record `--visual-review unavailable`.
+
+## 5. Acceptance criteria
+
+The 2026-12-10 spec's AC3, AC4, AC6, AC7 and AC9–AC11 carry over, amended as
+above. New:
+
+- **AA1 Footer.** One line: running title, status (draft only) and page.
+  No status on `release`.
+- **AA2 Release gate.** A `forbid_text` match fails a release build with
+  page numbers; draft builds pass.
+- **AA3 Table floor.** No table cell below 9 pt; an overflowing table stops
+  the build.
+- **AA4 Bar.** The takeaway/prompt baseline is fixed at the same y on every
+  frame. A collision stops the build.
+- **AA5 Reveal.** A question with an in-frame answer gives 2 live pages and
+  1 handout page.
+- **AA6 Notes.** The sidecar is complete, the PDF is unaffected, and a
+  missing note is reported when required.
+- **AA7 Lints.** Each lint fires on its fixture and not on the clean
+  fixture.
+
+## 6. Order
+
+1. A1 footer and release gate (unblocks Sprint B's draft-marker work)
+2. A2 slide tables (unblocks Sprint B's table reshaping)
+3. A3 takeaway/prompt bar (unblocks Sprint B's slide merges)
+4. A5 code surface (unblocks Sprint B's artifacts)
+5. A4 in-frame reveal and handout profile
+6. A7 speaker notes
+7. A6 equal cards
+8. A8 render-QA lints and fill audit
+9. A9 docs and closing audit
+
+A1–A3 come first because Sprint B depends on them. A6 has no course
+dependency and can move if a session is free.
+
+## 7. Not adopted
+
+- **Larger titles (32–40 pt equivalent).** Measured titles are 29 pt
+  equivalent, and the hierarchy problem is at the evidence end (§2).
+  Raising titles would worsen the review's own ratio rule and cost
+  header-fit headroom.
+- **A `$…$` identifier lint.** No deck uses math mode for identifiers: the
+  only `$` uses in any deck are two `$\le$` and one signed number,
+  `$-0.0035$`, all correct (Appendix A). The review's
+  examples come from its text extraction.
+- **A confusable-glyph lint.** No Greek or other look-alike characters
+  occur in any deck. Monospace identifier columns (A2) remove the visual
+  ambiguity that prompted it.
+- **Engine-side figure padding (8–12%).** TikZ figure padding is authored
+  per figure. The overlap lint (A8) catches the failure that matters.
+- **Beamer `\note` pages** (see A7).
+
+## 8. Open questions
+
+1. Footer status wording for draft builds: "Draft" or the course's
+   "DRAFT for human verification"? The engine takes any string per profile;
+   the default is "Draft".
+2. Should the handout profile (A4) also drop the bottom prompt bar (A3),
+   since a reader cannot "predict" after the answer is shown? The proposal is
+   yes: in handout mode, prompt bars become takeaway bars when a takeaway is
+   given, and are hidden otherwise.
+
+## Appendix A. Triage of the review (verified 2026-12-18)
+
+Sources: the 12 phase-2 PDFs (text and rendered pages), deck sources at
+course `main` `5597739`, and
+`publications/figures/spec11-cases/render.py --check`.
+
+| Review item | Finding | Disposition |
+|---|---|---|
+| §3 titles 32–40 pt; body 18–22 pt | Titles 29 pt, body 17 pt equivalent | Not adopted (§7); body stays |
+| §3 table cells ≥ 14–16 pt; don't shrink | Smallest cells 11 pt equivalent (`\scriptsize`) | **A2** floor; Sprint B reshapes tables |
+| §3 captions 12–14 pt | 13 pt equivalent | Already met |
+| §3 footer one line, 10–11 pt, course/week/page | 13 pt equivalent; "Synthetic examples · DRAFT…" on 214 of 229 pages | **A1**; wording is Sprint B |
+| §3 alt text for charts | Diagrams carry `description=` into the PDF | Already met; Sprint B checks the one chart |
+| §3 verify at 50% zoom | No tool support | **A8** contact sheet |
+| §4 claim + evidence + takeaway | No takeaway primitive | **A3** |
+| §4 merge question-only slides | About 9 prompt-only message slides | **A3** (engine); merges in Sprint B |
+| §4 merge predict/reveal with reveal-on-click | Phase 3 requires the next frame | **A4** |
+| §4 speaker notes: answer, failure, command, handout | The engine has no notes support; the course's older HTML decks have notes | **A7**; text in Sprint B |
+| §5 3–8-line code, monospace, expected output | The decks have no code blocks | **A5** |
+| §6 regenerate tables from fixtures | Values match the generator, but `render.py --check` fails on 20 files because of hand-edited text | Sprint B (P0) |
+| §6 Greek `ΒΟM`; `bo`/`ro`/`to` confusables | No Greek characters anywhere; `b0`, `r0` and `t0` are genuine receipt IDs | Verified false; **A2** `i` columns remove the ambiguity |
+| §6 missing `≤` | `≤` renders in Week 3 (pp. 11, 13) | Verified false |
+| §6 math-mode `$CLO…$`, `$year=…$`, `$QUALIFY…$` | No `$` around them in any source; the only `$` uses (Week 3) are `$\le$` twice and `$-0.0035$`. `QUALIFY` is set in the sans font | Verified false; mono via **A5** `\RKCode` (Sprint B) |
+| §6 Week 3 Figure 2 clipped caption | Not clipped; "Conceptual diagram; not to scale" appears twice | Sprint B; **A8** duplicate-text lint |
+| §6 Week 4 Figure 1 arrow collision | Confirmed: boxes overlap and arrows hit borders | Sprint B (P1); **A8** overlap lint |
+| §6 Week 1 Figure 5 small | Confirmed: the diagram fills about a fifth of the frame | Sprint B |
+| §7 Week 2 "only two pages" | 19 pages | Verified false (truncated attachment) |
+| §7 Week 2 cents/BOM "defects" | These are the deliberate teaching case (columns `Envelope`, `Value field`) | Verified false |
+| §8 remove DRAFT, `[T]`, `[A]` | Course policy: material is "DRAFT for human verification" until reviewed (course AGENTS.md); `[T]`/`[A]` on 5 and 3 pages | Human decision at release; **A1** makes it a profile switch |
+| §9 automated checks | Missing-glyph detection already exists (`missing_glyph`) | **A8** adds the rest |
+| §9–10 issue log, severity, release checklist | Process | Sprint B |
