@@ -20,7 +20,9 @@ from .config import (
     load_publication_config,
     resolve_declared_language,
     resolve_document,
+    resolve_identity,
     resolve_output,
+    resolve_release,
     resolve_theme,
     resolve_validation,
     theme_font_policy_conflict,
@@ -561,6 +563,7 @@ def _run_check(args: argparse.Namespace) -> int:
     if font_policy_conflict:
         diagnostics.append(make_diagnostic("configuration_error", font_policy_conflict, code="RK_CONFIG_FONT_POLICY", primitive="theme.font_policy"))
     diagnostics.extend(bibliography_diagnostics(root, config, args.profile, document))
+    diagnostics.extend(_release_diagnostics(root, config, args.profile, document))
     requested_theme = str(document.get("theme"))
     if requested_theme in THEMES:
         # Agent-contract spec section 13: fail early on RTL, malformed, or (under
@@ -613,6 +616,47 @@ def _run_check(args: argparse.Namespace) -> int:
     if registered_exit_code(blocking) == EXIT_ENVIRONMENT:
         return EXIT_ENVIRONMENT
     return EXIT_CONFIG if any(item["type"] == "configuration_error" for item in blocking) else EXIT_VALIDATION
+
+
+_DRAFT_VERSION_RE = re.compile(r"\\setreportkitversion\{[^}]*draft", re.IGNORECASE)
+
+
+def _release_diagnostics(root: Path, config: dict[str, Any], profile: str | None, document: dict[str, Any]) -> list[dict[str, Any]]:
+    """Release-gate configuration and draft-status advisories.
+
+    A bad ``release.forbid_text`` pattern is a configuration error here, so
+    it fails before any compile. A direct-TeX source that hard-codes a draft
+    marker in ``\\setreportkitversion`` while the selected profile sets no
+    ``status`` gets an advisory: the profile is the switch a release build
+    can turn off.
+    """
+    diagnostics: list[dict[str, Any]] = []
+    try:
+        resolve_release(config, profile)
+    except ValueError as exc:
+        diagnostics.append(make_diagnostic("configuration_error", str(exc), code="RK_CONFIG_RELEASE", primitive="release.forbid_text"))
+    main = document.get("main")
+    if str(document.get("source_mode") or "") != "tex" or not main:
+        return diagnostics
+    try:
+        identity_status = "status" in resolve_identity(config, {}, root, profile=profile)
+    except ValueError:
+        return diagnostics
+    source = root / str(main)
+    try:
+        text = source.read_text(encoding="utf-8")
+    except OSError:
+        return diagnostics
+    match = _DRAFT_VERSION_RE.search(text)
+    if match and not identity_status:
+        diagnostics.append(make_diagnostic(
+            "publication_validation",
+            f"{main} hard-codes a draft marker in \\setreportkitversion; set publication.status in the draft profile instead, "
+            "so a release profile can remove it without editing the source",
+            code="RK_STATUS_IN_SOURCE", severity="info",
+            source={"file": str(main), "line": text.count("\n", 0, match.start()) + 1},
+        ))
+    return diagnostics
 
 
 def _run_build(args: argparse.Namespace) -> int:

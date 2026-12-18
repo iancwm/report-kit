@@ -7,6 +7,16 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- Release status and the release text gate. A profile in `publication.yaml`
+  can set `status` (an empty string shows none) and `running_title`; the
+  slide footline then reads footer · running title · status · page.
+  `release.forbid_text` lists regular expressions that must not appear in
+  the built PDF's text: a match (`RK_RELEASE_FORBIDDEN_TEXT`) fails the build
+  under the `release` and `final` profiles and is reported as information
+  otherwise. `reportkit check` flags a bad pattern (`RK_CONFIG_RELEASE`) and a
+  draft marker hard-coded in a direct-TeX `\setreportkitversion` while the
+  profile sets no status (`RK_STATUS_IN_SOURCE`, info). Decks without a
+  profile status keep their current footline.
 - `evidenceslide` takes a teaching role:
   `\begin{evidenceslide}[role=question]{…}`. The roles are `claim` (the
   default, unchanged), `question`, `answer`, `worked` and `consequence`.

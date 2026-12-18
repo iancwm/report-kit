@@ -47,6 +47,41 @@ Without a `.bib` file, use the manual `referenceslide` with `\referenceitem`
 entries instead. See [bibliography and
 contents](bibliography-and-contents.md).
 
+## Footer, draft status, and release
+
+The slide footline reads, left to right: the `\setreportkitfooter` text, an
+optional running title, the status, and the page number. Set the running
+title and status per profile in `publication.yaml`, not in the deck source:
+
+```yaml
+release:
+  forbid_text:          # regular expressions; single-quote any backslash
+    - "DRAFT"
+    - '\[T\]'
+profiles:
+  draft:
+    publication:
+      status: "DRAFT for human verification"
+      running_title: "Week 1 · Reproducible workflow"
+  release:
+    publication:
+      status: ""        # an empty status shows nothing
+      running_title: "Week 1 · Reproducible workflow"
+```
+
+- The build writes the selected profile's values to `reportkit-profile.tex`,
+  which is read at `\begin{document}`. A profile's status therefore replaces
+  a `\setreportkitversion` that a direct-TeX preamble sets.
+- Without a profile status, the executive footline keeps showing the
+  version, as before; the venture footline never shows the version.
+- `reportkit check` reports `RK_STATUS_IN_SOURCE` (info) when a direct-TeX
+  source hard-codes a draft marker in `\setreportkitversion` and the profile
+  sets no status.
+- After every build, the PDF text is searched for each `forbid_text`
+  pattern. A match is `RK_RELEASE_FORBIDDEN_TEXT`: an error that fails the
+  build under the `release` and `final` profiles, and information in the
+  build report otherwise. The engine has no default patterns.
+
 <!-- REPORTKIT-CONTRACT:START -->
 ## Generated primitive contract
 

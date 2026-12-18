@@ -1,6 +1,6 @@
 # Sprint A (engine): presentation review follow-up
 
-**Status:** Proposed
+**Status:** A1 implemented (see Appendix B); A2–A9 proposed
 **Date:** 2026-12-18
 **Repository:** `iancwm/report-kit` (this repository)
 **Companion:** Sprint B (content) in `iancwm/quant-finance-data-engineering-course`,
@@ -430,3 +430,69 @@ course `main` `5597739`, and
 | §8 remove DRAFT, `[T]`, `[A]` | Course policy: material is "DRAFT for human verification" until reviewed (course AGENTS.md); `[T]`/`[A]` on 5 and 3 pages | Human decision at release; **A1** makes it a profile switch |
 | §9 automated checks | Missing-glyph detection already exists (`missing_glyph`) | **A8** adds the rest |
 | §9–10 issue log, severity, release checklist | Process | Sprint B |
+
+## Appendix B. Implementation record
+
+### A1 — footer and release gate
+
+**Shipped:**
+
+- **Core** (`reportkit-core.sty`): `\setreportkitstatus` and
+  `\setreportkitrunningtitle`, plus footline helpers. The core reads a
+  staged `reportkit-profile.tex` at `\begin{document}`, so a profile
+  overrides the preamble of a direct-TeX deck.
+- **Footlines:**
+  - executive: footer · running title · status (or the version when no
+    profile sets a status) · page;
+  - venture: the same without the version fallback, since it never showed
+    the version.
+- **Config** (`config.py`):
+  - `status` and `running_title` identity keys;
+  - a `release` section with `forbid_text`, resolved per profile by
+    `resolve_release`. Patterns are validated as regular expressions.
+    Severity is `error` under `release`/`final` and `info` otherwise.
+- **Build:** `publication_build.py` writes `reportkit-profile.tex` from the
+  profile's declared keys only, and passes the patterns to
+  `inspect_pdf.py --forbid-text`. The inspector searches
+  whitespace-normalised page text, reports `RK_RELEASE_FORBIDDEN_TEXT` once
+  per pattern with every page, and fails only at error severity.
+- **Check:** `reportkit check` reports `RK_CONFIG_RELEASE` for a bad
+  pattern, and `RK_STATUS_IN_SOURCE` (info) for a draft marker in a
+  direct-TeX `\setreportkitversion` when the profile has no status.
+
+**Deviations from §4 A1:**
+
+- **No default status.** An absent `status` keeps today's footline
+  (version shown); no `"Draft"` default. Otherwise every existing deck's
+  footer would change on upgrade.
+- **Footer size unchanged** (8 pt, about 13 pt at 10 inches, against the
+  review's 10–11 pt). The footline uses `\RKTokPresentationSourceFont`,
+  which also sets reference items under the `readable_source` constraint.
+  Shrinking it would shrink references. A separate footline token can come
+  with A8 if wanted.
+- **Venture with a brand logo:** the logo replaces the footer text, so
+  neither the running title nor the status is shown there. Release safety
+  does not depend on the footer: the text gate covers the whole PDF.
+- **Quoting:** the YAML subset does not process escapes in double-quoted
+  strings. Patterns that contain a backslash must be single-quoted (for
+  example `'\[T\]'`). This is documented in `presentation-authoring.md`.
+
+**Verification:**
+
+- `tests/test_release_status.py`: 12 tests, all passing. They cover:
+  - profile resolution, and refusal of a bare `status:`;
+  - pattern and severity resolution, and the bad-pattern error;
+  - the source advisory;
+  - the staged file;
+  - forbidden-text pages and blocking;
+  - executive and venture footlines without a profile, with a draft
+    profile, and with a release profile.
+- **End to end** on a copy of the course's Week 1 project, with draft and
+  release profiles added:
+  - the draft build passes and reports the markers as info on pages 1–16
+    and 18 (and `[T]` on 16);
+  - `--profile release` fails with `RK_RELEASE_FORBIDDEN_TEXT` on pages 1
+    and 16, where the title subtitle and licence slide still carry
+    "DRAFT";
+  - the longest footer ("Synthetic examples · Week 1 · Reproducible
+    workflow · DRAFT for human verification") is one line ending at 92 mm.

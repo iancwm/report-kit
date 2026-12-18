@@ -12,6 +12,9 @@ REQUIRED = ("title",)
 IDENTITY_KEYS = (
     "title", "subtitle", "author", "language", "version", "date", "left_header",
     "footer", "subject", "keywords", "disclaimer", "project_url",
+    # Slide footline: the profile's release status (an empty string shows
+    # none) and a short running title. Absent means "not set".
+    "status", "running_title",
 )
 # ``source_mode`` (tex | markdown) and ``validation.require_declared_target``
 # belong to the agent reasoning loop's target lock (spec §4.2-§4.4).
@@ -45,8 +48,12 @@ VALIDATION_KEYS = (
 OUTPUT_KEYS = ("directory",)
 # Optional BibTeX bibliography (bibliography-and-contents spec §1).
 BIBLIOGRAPHY_KEYS = ("file", "style", "title", "include_uncited")
+# Release gate: regular expressions that must not occur in the built PDF's
+# text. Matches are errors under the final/release profiles, info otherwise.
+RELEASE_KEYS = ("forbid_text",)
+STRICT_PROFILES = frozenset({"final", "release"})
 KNOWN = IDENTITY_KEYS + DOCUMENT_KEYS + LICENSE_KEYS + VALIDATION_KEYS + OUTPUT_KEYS + THEME_KEYS
-SECTIONS = ("publication", "document", "license", "theme", "brand", "profiles", "validation", "output", "bibliography")
+SECTIONS = ("publication", "document", "license", "theme", "brand", "profiles", "validation", "output", "bibliography", "release")
 
 
 def _strip_comment(value: str) -> str:
@@ -231,6 +238,7 @@ def _known_for(section: str) -> tuple[str, ...]:
         "validation": VALIDATION_KEYS,
         "output": OUTPUT_KEYS,
         "bibliography": BIBLIOGRAPHY_KEYS,
+        "release": RELEASE_KEYS,
     }.get(section, KNOWN)
 
 
@@ -255,7 +263,7 @@ def _validate_and_normalize(raw: dict[str, Any], source: Path) -> dict[str, Any]
     if unknown_top:
         key = sorted(unknown_top)[0]
         raise ValueError(f"{source}: unknown key {key}; known keys: {', '.join(SECTIONS)}")
-    for section in ("publication", "document", "license", "theme", "brand", "validation", "output", "bibliography"):
+    for section in ("publication", "document", "license", "theme", "brand", "validation", "output", "bibliography", "release"):
         value = raw.get(section)
         if value is not None and not isinstance(value, dict):
             raise ValueError(f"{source}: {section} must be a mapping")
@@ -338,6 +346,11 @@ def resolve_identity(config: dict[str, Any], overrides: dict[str, Any], source_r
     }
     for key, default in defaults.items():
         values.setdefault(key, default)
+    for key in ("status", "running_title"):
+        # Absent means "not set"; an empty string is a deliberate value (a
+        # release profile shows no status), so only non-strings are refused.
+        if key in values and not isinstance(values[key], str):
+            raise ValueError(f'publication {key} must be a string; write {key}: "" for an empty value')
     values["slug"] = slugify(title)
     return {key: str(value) for key, value in values.items()}
 
@@ -538,6 +551,27 @@ resolve_brand_overrides = resolve_brand
 
 def resolve_validation(config: dict[str, Any], profile: str | None = None) -> dict[str, Any]:
     return _profile_section(config, "validation", profile)
+
+
+def resolve_release(config: dict[str, Any], profile: str | None = None) -> dict[str, Any]:
+    """Resolve the release gate: ``forbid_text`` patterns and their severity.
+
+    Patterns are validated as regular expressions here so a bad pattern is a
+    configuration error before any compile, not a crash after it.
+    """
+    section = _profile_section(config, "release", profile)
+    patterns = section.get("forbid_text") or []
+    if isinstance(patterns, str):
+        patterns = [patterns]
+    if not isinstance(patterns, list) or not all(isinstance(item, str) and item for item in patterns):
+        raise ValueError("release.forbid_text must be a list of non-empty regular expressions")
+    for pattern in patterns:
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            raise ValueError(f"release.forbid_text pattern {pattern!r} is not a valid regular expression: {exc}") from exc
+    strict = (profile or "draft").casefold() in STRICT_PROFILES
+    return {"forbid_text": list(patterns), "severity": "error" if strict else "info"}
 
 
 def resolve_bibliography_section(config: dict[str, Any], profile: str | None = None) -> dict[str, Any]:

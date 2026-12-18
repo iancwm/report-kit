@@ -570,6 +570,41 @@ def inspect_slide_accessibility(
     return result
 
 
+def forbidden_text_diagnostics(
+    doc: Any, path: Path, patterns: Sequence[str], *, severity: str = "info",
+) -> list[dict[str, object]]:
+    """Report each configured pattern found in the PDF's extracted text.
+
+    Page text is whitespace-normalised first, so a marker that wraps across a
+    line break (``DRAFT for\\nhuman verification``) still matches. One
+    diagnostic per pattern lists every page it occurs on.
+    """
+    compiled = [(pattern, re.compile(pattern)) for pattern in patterns]
+    pages: dict[str, list[int]] = {pattern: [] for pattern in patterns}
+    samples: dict[str, str] = {}
+    for page_number, page in enumerate(doc, 1):
+        text = " ".join(page.get_text().split())
+        for pattern, regex in compiled:
+            match = regex.search(text)
+            if match:
+                pages[pattern].append(page_number)
+                samples.setdefault(pattern, match.group(0))
+    diagnostics = []
+    for pattern, hits in pages.items():
+        if not hits:
+            continue
+        shown = ", ".join(str(page) for page in hits[:12]) + (", ..." if len(hits) > 12 else "")
+        diagnostics.append(make_diagnostic(
+            "publication_validation",
+            f"release text gate: {samples[pattern]!r} (pattern {pattern!r}) appears on {len(hits)} page(s): {shown}",
+            code="RK_RELEASE_FORBIDDEN_TEXT", severity=severity, source={"file": str(path)},
+            remediation="Remove the marker from the source or set the profile's status, then rebuild; "
+                        "markers belong in a draft profile, not in release text.",
+            details={"pattern": pattern, "pages": hits, "match": samples[pattern]},
+        ))
+    return diagnostics
+
+
 def _selection_log_for_pdf(path: Path) -> Path | None:
     """Find the build log conventionally paired with a compiled PDF."""
     candidates = (path.with_suffix(".log"), path.with_name("publication.log"))
@@ -585,6 +620,8 @@ def inspect(
     selection_log: Path | None = None,
     expected_selection: Mapping[str, object] | None = None,
     require_selection_marker: bool = False,
+    forbid_text: Sequence[str] = (),
+    forbid_text_severity: str = "info",
 ) -> dict:
     """Inspect a PDF and consume a nearby resolved-target marker when present.
 
@@ -650,9 +687,13 @@ def inspect(
             required=selection_log is not None or marker_required,
         )
         diagnostics.extend(marker_result["diagnostics"])
+    forbidden = forbidden_text_diagnostics(doc, path, forbid_text, severity=forbid_text_severity) if forbid_text else []
+    diagnostics.extend(forbidden)
+    forbidden_blocks = any(item.get("severity") == "error" for item in forbidden)
     return diagnostic_envelope(
         diagnostics,
-        passed=not outside and not blank_pages and len(doc) > 0 and marker_result["passed"],
+        passed=not outside and not blank_pages and len(doc) > 0 and marker_result["passed"] and not forbidden_blocks,
+        forbidden_text=[item["details"] for item in forbidden],
         page_count=len(doc),
         outside_media_box=outside,
         near_margin_content=near_margin,
@@ -685,6 +726,8 @@ def main() -> int:
     parser.add_argument("--expected-actual-text-value", action="append")
     parser.add_argument("--tagged-pdf-status", choices=("supported", "unsupported"), default="unsupported")
     parser.add_argument("--tagged-pdf-reason", default="")
+    parser.add_argument("--forbid-text", action="append", default=[], help="regular expression that must not occur in the PDF text (repeatable)")
+    parser.add_argument("--forbid-text-severity", choices=("error", "warning", "info"), default="info")
     args = parser.parse_args()
     try:
         if args.slide_accessibility:
@@ -712,6 +755,8 @@ def main() -> int:
                 args.pdf,
                 selection_log=args.selection_log,
                 require_selection_marker=args.require_selection_marker,
+                forbid_text=args.forbid_text,
+                forbid_text_severity=args.forbid_text_severity,
             )
     except ModuleNotFoundError as exc:
         result = diagnostic_envelope([
@@ -735,6 +780,9 @@ def main() -> int:
         if args.slide_accessibility:
             failures = [item["message"] for item in result["diagnostics"] if item.get("severity") == "error"]
             print(f"FAIL: slide accessibility inspection: {'; '.join(failures)}", file=sys.stderr)
+        elif any(item.get("code") == "RK_RELEASE_FORBIDDEN_TEXT" and item.get("severity") == "error" for item in result["diagnostics"]):
+            failures = [item["message"] for item in result["diagnostics"] if item.get("code") == "RK_RELEASE_FORBIDDEN_TEXT"]
+            print(f"FAIL: {'; '.join(failures)}", file=sys.stderr)
         elif result.get("selection_marker", {}).get("status") in {"failed", "missing", "invalid", "error"}:
             failures = [item["message"] for item in result["diagnostics"] if item.get("severity") == "error"]
             print(f"FAIL: PDF selection inspection: {'; '.join(failures)}", file=sys.stderr)
