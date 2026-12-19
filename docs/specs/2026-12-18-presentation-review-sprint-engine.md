@@ -1,6 +1,6 @@
 # Sprint A (engine): presentation review follow-up
 
-**Status:** A1 and A2 implemented (see Appendix B; the A2 Markdown filter is deferred); A3–A9 proposed
+**Status:** A1–A3 implemented (see Appendix B; the A2 Markdown filter is deferred); A4–A9 proposed
 **Date:** 2026-12-18
 **Repository:** `iancwm/report-kit` (this repository)
 **Companion:** Sprint B (content) in `iancwm/quant-finance-data-engineering-course`,
@@ -580,4 +580,68 @@ course `main` `5597739`, and
   matched. After the fix the presentation suites (layout, tables,
   compositions, authoring) pass: 47 tests. The other 23 failures and errors
   are the pre-existing baseline set.
+
+### A3 — takeaway and prompt bar
+
+**Shipped:**
+
+- **Keys:** `takeaway={…}` and `prompt={…}` on `assertionslide` and
+  `evidenceslide`. The prompt label is "Predict" on `role=question` frames
+  and "Your turn" otherwise (always "Your turn" on `assertionslide`).
+- **Look:** a Surface band across the measure, with the bold Accent label
+  run in before the text. It uses the new tokens `\RKTokPresentationBarFont`
+  (10/12 pt, the body-small size), `BarPadding` (2 mm) and `BarGap` (2 mm),
+  set in both adapters. The text ends with a strut, so the band's height
+  does not depend on descenders.
+- **Placement:** the bar is built at the end of the environment and placed
+  at shipout (`shipout/foreground`) with its bottom on
+  `\RKTokPresentationBodyBottom` (82 mm), at the frame's left margin. It is
+  outside the frame's vertical list, so top anchoring is unchanged and two
+  lines grow upward.
+- **Errors:**
+  - `PRESENTATION_BAR_CONFLICT`: both keys on one frame.
+  - `PRESENTATION_BAR_TOO_LONG`: more than two lines, counted with
+    `\prevgraf`.
+  - `PRESENTATION_BAR_COLLISION`: content reaches the bar or the gap above
+    it. The content bottom is written to the aux file with `\savepos`
+    (the A2 pattern) and checked on the next pass, only while the stored
+    bar height still matches. The message gives the overlap in mm.
+- **Fill audits:** each bar logs `REPORTKIT-PRESENTATION-BAR=page N; top
+  …mm; bottom 82mm`.
+
+**Deviations from §4 A3:**
+
+- **Fill exclusion is a log record.** There is no fill computation yet (it
+  arrives with A8's `RK_SLIDE_SPARSE`). The bar is placed outside the
+  frame's content and logs its page and extent, and A8 should read that
+  record.
+- **Two-line limit is an error.** The spec gives one or two lines; the
+  limit is enforced (`PRESENTATION_BAR_TOO_LONG`) rather than left to
+  review.
+
+**Verification:**
+
+- `tests/test_presentation_bar.py`: 14 tests, all passing; the fixture
+  tests run in both themes. They cover:
+  - the bar bottom at 82 mm, and no bar without a key;
+  - one-line baselines equal across frames (± 0.3 pt);
+  - a two-line bar growing upward;
+  - labels by role;
+  - the log record;
+  - a collision with eight body lines, and three lines passing;
+  - the conflict and too-long errors.
+- Rendered executive question frame ("Predict") and venture two-line
+  assertion frame checked visually.
+- The presentation, table, bar, contract and release suites were run
+  (`test_agent_contract.py` included). The only failures are the three
+  baseline `test_agent_contract.py` tests. One of them,
+  `test_registry_is_complete_and_preserves_legacy_inventory`, already
+  expected 139 commands and 53 compositions against 140/54 on main before
+  this sprint; it now reads 142/55 with the A2 primitives. It is left
+  failing rather than re-baselined without an audit of the earlier drift.
+
+**Fix to A2:** `\RKKey` and `\RKKeyNote` were defined with `\newcommand`,
+which the contract registry does not scan, so they were missing from the
+generated contract. They are now `\NewDocumentCommand`s, with their
+contract blocks adjacent, and appear in `primitive-contract.md`.
 

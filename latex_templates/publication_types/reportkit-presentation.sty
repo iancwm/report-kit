@@ -62,6 +62,8 @@
   /reportkit/assertionslide/.is family,
   /reportkit/assertionslide/.cd,
   kicker/.store in=\rkpresentation@kicker,
+  takeaway/.store in=\rkpresentation@bartakeaway,
+  prompt/.store in=\rkpresentation@barprompt,
 }
 % The header's content, shared by measurement and placement so the two can
 % never disagree: optional kicker, the title in the given font, optional deck.
@@ -223,16 +225,123 @@
   \vfill
 }
 
+% -----------------------------------------------------------------------------
+% Takeaway and prompt bar
+% -----------------------------------------------------------------------------
+% assertionslide and evidenceslide take takeaway={...} or prompt={...}: one
+% bar, one or two lines, whose bottom sits on the body bottom (the same y on
+% every frame), so it uses the lower part of a top-anchored frame instead of
+% leaving it empty. The bar is chrome, not evidence: it is placed at shipout
+% and logged as REPORTKIT-PRESENTATION-BAR so fill audits can exclude it.
+% Content that reaches into the bar is an error on the second pass.
+\let\rkpresentation@bartakeaway\@empty
+\let\rkpresentation@barprompt\@empty
+\newcommand{\rkpresentation@barlabel}{}
+\newcommand{\rkpresentation@bartext}{}
+\newsavebox{\rkpresentation@barbox}
+\newlength{\rkpresentation@barx}
+\newlength{\rkpresentation@barheight}
+\newcount\rkpresentation@barlines
+\newcounter{rkpresentation@bars}
+\newcommand{\rkpresentation@barerror}[2]{%
+  \PackageError{reportkit-presentation}{PRESENTATION_BAR_#1: #2}%
+    {See references/presentation-authoring.md, Takeaway and prompt bar.}%
+}
+% #1 the frame's prompt label (Predict on question frames, else Your turn).
+\newcommand{\rkpresentation@placebar}[1]{%
+  \ifx\rkpresentation@bartakeaway\@empty
+    \ifx\rkpresentation@barprompt\@empty
+      \let\rkpresentation@bartext\@empty
+    \else
+      \def\rkpresentation@barlabel{#1}%
+      \let\rkpresentation@bartext\rkpresentation@barprompt
+    \fi
+  \else
+    \ifx\rkpresentation@barprompt\@empty\else
+      \rkpresentation@barerror{CONFLICT}{a frame takes one bar: give takeaway
+        or prompt, not both}%
+    \fi
+    \def\rkpresentation@barlabel{Takeaway}%
+    \let\rkpresentation@bartext\rkpresentation@bartakeaway
+  \fi
+  \ifx\rkpresentation@bartext\@empty\else
+    \rkpresentation@buildbar
+    \rkpresentation@barmark
+    \global\rkpresentation@barx=\dimexpr(\paperwidth-\linewidth)/2\relax
+    \AddToHookNext{shipout/foreground}{%
+      \put(0,0){\hbox to 0pt{\kern\rkpresentation@barx
+        \raisebox{-\RKTokPresentationBodyBottom}[0pt][0pt]{\usebox{\rkpresentation@barbox}}\hss}}}%
+  \fi
+}
+\newcommand{\rkpresentation@buildbar}{%
+  \global\setbox\rkpresentation@barbox=\hbox{%
+    \setlength{\fboxsep}{\RKTokPresentationBarPadding}%
+    \colorbox{Surface}{\vbox{%
+      \hsize=\dimexpr\linewidth-2\fboxsep\relax
+      \parindent=0pt\parskip=0pt\leftskip=0pt\rightskip=0pt plus 1fil\parfillskip=0pt plus 1fil
+      \sffamily\RKTokPresentationBarFont\color{Ink}%
+      {\bfseries\color{Accent}\rkpresentation@barlabel}\enspace\rkpresentation@bartext\strut\par
+      \global\rkpresentation@barlines=\prevgraf
+    }}%
+  }%
+  % Bottom on the baseline: the bar's lower edge is the placement point.
+  \global\rkpresentation@barheight=\dimexpr\ht\rkpresentation@barbox+\dp\rkpresentation@barbox\relax
+  \global\setbox\rkpresentation@barbox=\hbox{\raisebox{\dp\rkpresentation@barbox}{\usebox{\rkpresentation@barbox}}}%
+  \ifnum\rkpresentation@barlines>2
+    \rkpresentation@barerror{TOO_LONG}{the \rkpresentation@barlabel\space bar
+      runs to \the\rkpresentation@barlines\space lines; a bar holds one or two.
+      Shorten it, or move the point into the slide}%
+  \fi
+  \typeout{REPORTKIT-PRESENTATION-BAR=page \the\c@page;
+    top \rkpresentation@mm{\RKTokPresentationBodyBottom-\rkpresentation@barheight}mm;
+    bottom \rkpresentation@mm{\RKTokPresentationBodyBottom}mm}%
+}
+% Content bottom, written at shipout; compared with the bar top on the next
+% pass when the stored bar height still matches.
+\newcommand{\rkpresentation@barcontentbottom}[3]{%
+  \expandafter\gdef\csname rkpresentation@barpos@#1\endcsname{{#2}{#3}}%
+}
+\AtBeginDocument{\immediate\write\@auxout{\string\providecommand\string\rkpresentation@barcontentbottom[3]{}}}
+\newcommand{\rkpresentation@barcheck}[2]{%
+  \ifdim#2sp=\rkpresentation@barheight
+    \ifdim#1sp<\dimexpr\paperheight-\RKTokPresentationBodyBottom+\rkpresentation@barheight+\RKTokPresentationBarGap\relax
+      \rkpresentation@barerror{COLLISION}{the content on page \the\c@page\space
+        reaches
+        \rkpresentation@mm{\paperheight-\RKTokPresentationBodyBottom+\rkpresentation@barheight+\RKTokPresentationBarGap-#1sp}\space mm
+        into the \rkpresentation@barlabel\space bar (and its
+        \rkpresentation@mm{\RKTokPresentationBarGap}\space mm gap). Cut the
+        content, or drop the bar on this frame}%
+    \fi
+  \fi
+}
+\newcommand{\rkpresentation@barmark}{%
+  \stepcounter{rkpresentation@bars}%
+  \edef\rkpresentation@barid{\arabic{rkpresentation@bars}}%
+  \ifcsname rkpresentation@barpos@\rkpresentation@barid\endcsname
+    \expandafter\expandafter\expandafter\rkpresentation@barcheck
+      \csname rkpresentation@barpos@\rkpresentation@barid\endcsname
+  \fi
+  \if@filesw
+    \par\savepos
+    \edef\rkpresentation@tmp{%
+      \write\@auxout{\string\rkpresentation@barcontentbottom
+        {\rkpresentation@barid}{\noexpand\the\noexpand\lastypos}%
+        {\number\rkpresentation@barheight}}}%
+    \rkpresentation@tmp
+  \fi
+}
+
 % <reportkit-contract>
-% {"kind":"composition","description":"Assertionslide","arguments":[{"name":"options","type":"options","description":"Optional key list; currently supports kicker={...}."},{"name":"assertion","type":"text","description":"The single working-slide assertion."},{"name":"deck","type":"text","description":"Optional short supporting sentence in the deck hierarchy."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_assertion_header","description":"The header starts at the theme's fixed header origin, is bounded by the theme's maximum header height, and is followed by the theme's header gap; body typography is not reduced to rescue an invalid assertion."},{"code":"fit_states","description":"The assertion resolves to standard, compact, or invalid; invalid emits PRESENTATION_ASSERTION_TOO_LONG."}],"example":"\\begin{frame}\n\\begin{assertionslide}[kicker={Parenting constitution}]{Six household rules prevent most major unforced errors.}[Agree on these before you are tired.]\nEvidence body.\n\\end{assertionslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
+% {"kind":"composition","description":"Assertionslide","arguments":[{"name":"options","type":"options","description":"Optional key list: kicker={...}; takeaway={...} for a Takeaway bar or prompt={...} for a Your turn bar (one of the two)."},{"name":"assertion","type":"text","description":"The single working-slide assertion."},{"name":"deck","type":"text","description":"Optional short supporting sentence in the deck hierarchy."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_assertion_header","description":"The header starts at the theme's fixed header origin, is bounded by the theme's maximum header height, and is followed by the theme's header gap; body typography is not reduced to rescue an invalid assertion."},{"code":"fit_states","description":"The assertion resolves to standard, compact, or invalid; invalid emits PRESENTATION_ASSERTION_TOO_LONG."},{"code":"one_bar","description":"takeaway={...} or prompt={...} adds one bar (one or two lines) whose bottom sits on the body bottom. Both keys emit PRESENTATION_BAR_CONFLICT; more than two lines emits PRESENTATION_BAR_TOO_LONG; content reaching into the bar or its gap emits PRESENTATION_BAR_COLLISION on the second TeX pass."}],"example":"\\begin{frame}\n\\begin{assertionslide}[kicker={Parenting constitution}]{Six household rules prevent most major unforced errors.}[Agree on these before you are tired.]\nEvidence body.\n\\end{assertionslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
 \NewDocumentEnvironment{assertionslide}{O{} m O{}}{%
   \RKTokPresentationSurface{content}%
-  \pgfkeys{/reportkit/assertionslide/.cd,kicker={},#1}%
+  \pgfkeys{/reportkit/assertionslide/.cd,kicker={},takeaway={},prompt={},#1}%
   \rkpresentation@fitassertion{#2}{#3}%
   \rkpresentation@placeheader{#2}{#3}%
   {\sffamily\RKTokPresentationBodyFont\color{Ink}}%
 }{%
+  \rkpresentation@placebar{Your turn}%
   \rkpresentation@anchortop
 }
 
@@ -274,6 +383,8 @@
   /reportkit/evidenceslide/.is family,
   /reportkit/evidenceslide/.cd,
   role/.store in=\rkpresentation@evidencerole,
+  takeaway/.store in=\rkpresentation@bartakeaway,
+  prompt/.store in=\rkpresentation@barprompt,
 }
 \newcommand{\rkpresentation@evidencerole}{claim}
 \newcommand{\rkpresentation@evidencelabel}{}
@@ -358,11 +469,11 @@
   \fi
 }
 % <reportkit-contract>
-% {"kind":"composition","description":"Evidenceslide","arguments":[{"name":"options","type":"options","description":"Optional key list; role=claim (default), question, answer, worked, or consequence. The role sets the header kicker and the label above the visual."},{"name":"headline","type":"text","description":"The claim, question, or instruction; content is the visual, separated from it by a rule and the role's label."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_claim_header","description":"The headline uses the assertion header (kicker from the role, standard or compact fit); a headline that fits neither emits PRESENTATION_ASSERTION_TOO_LONG."},{"code":"role_vocabulary","description":"role is one of claim (Claim/Evidence), question (Question/Case), answer (Answer/Check), worked (Worked example/Steps), consequence (Consequence/Evidence); any other value emits PRESENTATION_EVIDENCE_ROLE."},{"code":"question_answered_next_frame","description":"A question frame withholds its answer, and the very next frame must be an evidenceslide with role=answer or role=consequence; otherwise PRESENTATION_QUESTION_UNANSWERED. An answer frame that does not directly follow a question emits PRESENTATION_ANSWER_WITHOUT_QUESTION."},{"code":"role_wording","description":"Advisories: a claim headline ending in ? emits PRESENTATION_CLAIM_IS_QUESTION; a question headline not ending in ? emits PRESENTATION_QUESTION_NOT_PHRASED."}],"example":"\\begin{frame}\n\\begin{evidenceslide}[role=question]{Which input changed?}\nThe case, without its answer.\n\\end{evidenceslide}\n\\end{frame}\n\\begin{frame}\n\\begin{evidenceslide}[role=answer]{Only the edited close changed the output}\nThe resolved case.\n\\end{evidenceslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
+% {"kind":"composition","description":"Evidenceslide","arguments":[{"name":"options","type":"options","description":"Optional key list: role=claim (default), question, answer, worked, or consequence, which sets the header kicker and the label above the visual; takeaway={...} for a Takeaway bar or prompt={...} for a prompt bar labelled Predict on question frames and Your turn otherwise (one of the two)."},{"name":"headline","type":"text","description":"The claim, question, or instruction; content is the visual, separated from it by a rule and the role's label."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_claim_header","description":"The headline uses the assertion header (kicker from the role, standard or compact fit); a headline that fits neither emits PRESENTATION_ASSERTION_TOO_LONG."},{"code":"role_vocabulary","description":"role is one of claim (Claim/Evidence), question (Question/Case), answer (Answer/Check), worked (Worked example/Steps), consequence (Consequence/Evidence); any other value emits PRESENTATION_EVIDENCE_ROLE."},{"code":"question_answered_next_frame","description":"A question frame withholds its answer, and the very next frame must be an evidenceslide with role=answer or role=consequence; otherwise PRESENTATION_QUESTION_UNANSWERED. An answer frame that does not directly follow a question emits PRESENTATION_ANSWER_WITHOUT_QUESTION."},{"code":"role_wording","description":"Advisories: a claim headline ending in ? emits PRESENTATION_CLAIM_IS_QUESTION; a question headline not ending in ? emits PRESENTATION_QUESTION_NOT_PHRASED."},{"code":"one_bar","description":"takeaway={...} or prompt={...} adds one bar (one or two lines) whose bottom sits on the body bottom. Both keys emit PRESENTATION_BAR_CONFLICT; more than two lines emits PRESENTATION_BAR_TOO_LONG; content reaching into the bar or its gap emits PRESENTATION_BAR_COLLISION on the second TeX pass."}],"example":"\\begin{frame}\n\\begin{evidenceslide}[role=question]{Which input changed?}\nThe case, without its answer.\n\\end{evidenceslide}\n\\end{frame}\n\\begin{frame}\n\\begin{evidenceslide}[role=answer]{Only the edited close changed the output}\nThe resolved case.\n\\end{evidenceslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
 \NewDocumentEnvironment{evidenceslide}{O{} m}{%
   \RKTokPresentationSurface{content}%
-  \pgfkeys{/reportkit/evidenceslide/.cd,role=claim,#1}%
+  \pgfkeys{/reportkit/evidenceslide/.cd,role=claim,takeaway={},prompt={},#1}%
   \ifcsname rkpresentation@role@\rkpresentation@evidencerole\endcsname
     \expandafter\expandafter\expandafter\rkpresentation@setrolelabels
       \csname rkpresentation@role@\rkpresentation@evidencerole\endcsname
@@ -391,6 +502,12 @@
   \vskip\dimexpr2mm-\parskip\relax
   {\sffamily\RKTokPresentationBodyFont\color{Ink}}%
 }{%
+  \def\rkpresentation@tmp{question}%
+  \ifx\rkpresentation@evidencerole\rkpresentation@tmp
+    \rkpresentation@placebar{Predict}%
+  \else
+    \rkpresentation@placebar{Your turn}%
+  \fi
   \rkpresentation@anchortop
 }
 
@@ -692,12 +809,12 @@
     \ifnum#4=0 \expandafter\rkpresentation@tablebodyrows\fi
   \ifstrequal{#2}{tabular*}{\end{tabular*}}{\end{tabular}}%
 }
+\newcount\rkpresentation@keycount
+\newcount\rkpresentation@keypage
 % <reportkit-contract>
 % {"kind":"command","description":"RKKey","arguments":[{"name":"value","type":"text","description":"The one cell, figure or phrase the slide is about."}],"constraints":[{"code":"one_key_per_frame","description":"One key per frame; a second \\RKKey on the same page emits the PRESENTATION_KEY_MULTIPLE warning."},{"code":"not_colour_alone","description":"Marks with a filled Accent band and bold white text, so the emphasis survives greyscale and colour-vision differences; identifiers in monospace stay regular weight."}],"example":"E0004 & 98.26 & \\RKKey{99.26} \\\\","stability":"experimental","since":"1.11.0"}
 % </reportkit-contract>
-\newcount\rkpresentation@keycount
-\newcount\rkpresentation@keypage
-\newcommand{\RKKey}[1]{%
+\NewDocumentCommand{\RKKey}{m}{%
   \ifrkpresentation@measuring\else
     \ifnum\rkpresentation@keypage=\c@page
       \global\advance\rkpresentation@keycount\@ne
@@ -723,7 +840,7 @@
 % <reportkit-contract>
 % {"kind":"command","description":"RKKeyNote","arguments":[{"name":"note","type":"text","description":"Short annotation naming what the key shows, for example 'Highlighted: the edited close'."}],"constraints":[{"code":"run_in_caption","description":"Set as a run-in prefix on the next caption line ('note · Table N. caption'); with no caption it stands alone in the caption style."}],"example":"\\RKKeyNote{Highlighted: the edited close}","stability":"experimental","since":"1.11.0"}
 % </reportkit-contract>
-\newcommand{\RKKeyNote}[1]{\gdef\rk@slides@captionprefix{#1}}
+\NewDocumentCommand{\RKKeyNote}{m}{\gdef\rk@slides@captionprefix{#1}}
 % Stored position of each table's bottom from the previous pass:
 % {y from the page bottom (sp)}{body rows}{table height (sp)}.
 \newcommand{\rkpresentation@tablebottom}[4]{%

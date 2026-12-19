@@ -7,6 +7,14 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- Takeaway and prompt bar for `assertionslide` and `evidenceslide`:
+  `takeaway={…}` or `prompt={…}` adds a one- or two-line bar whose bottom
+  sits on the body bottom of every frame. The prompt label is "Predict" on
+  question frames and "Your turn" elsewhere. `PRESENTATION_BAR_CONFLICT`
+  (both keys), `PRESENTATION_BAR_TOO_LONG` (over two lines) and
+  `PRESENTATION_BAR_COLLISION` (content reaching the bar, second pass) are
+  errors. Each bar is logged as `REPORTKIT-PRESENTATION-BAR` for fill
+  audits.
 - `slidetable` for presentation slides: one table treatment for both slide
   themes (bold white header on an Ink band, no body rules, a closing
   hairline, flush left on the full or prose measure). Columns are roles:
