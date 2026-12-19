@@ -1,6 +1,6 @@
 # Sprint A (engine): presentation review follow-up
 
-**Status:** A1 implemented (see Appendix B); A2–A9 proposed
+**Status:** A1 and A2 implemented (see Appendix B; the A2 Markdown filter is deferred); A3–A9 proposed
 **Date:** 2026-12-18
 **Repository:** `iancwm/report-kit` (this repository)
 **Companion:** Sprint B (content) in `iancwm/quant-finance-data-engineering-course`,
@@ -496,3 +496,88 @@ course `main` `5597739`, and
     "DRAFT";
   - the longest footer ("Synthetic examples · Week 1 · Reproducible
     workflow · DRAFT for human verification") is one line ending at 92 mm.
+
+### A2 — slide tables with a floor
+
+**Shipped:**
+
+- **`slidetable`** (`reportkit-presentation.sty`):
+  `\begin{slidetable}[width=…,caption=…,source=…,note=…]{roles}`.
+  - The first row is the header, bold white on an `Ink` band. Body rows have
+    no rules or striping; a 0.5 pt `Hairline` closes the table.
+  - Column roles: `t` text, `n` numeric (right), `i` identifier (monospace,
+    regular weight in the body, sans in the header), `c` centred; `l`/`r`
+    are accepted as `t`/`n`. Any other letter is `PRESENTATION_TABLE_COLUMN`.
+  - `width=auto` gives the full measure (144 mm) for three or more columns
+    and the prose measure (110 mm) for two. Tables are always flush left at
+    the 8 mm margin.
+  - Caption and source use the phase-2 run-in line, numbered `Table N.`
+    (the slides caption hook now takes a counter and a name).
+- **Floor tokens** in both slide adapters (sentinels in `reportkit-core.sty`):
+  `\RKTokPresentationTableFont` 10/12 pt, `TableHeadFont` 9/11 pt,
+  `TableRowStretch` 1.2, `TableColSep` 2 mm, `BodyBottom` 82 mm. No path
+  scales a table.
+- **Overflow:** `PRESENTATION_TABLE_OVERFLOW` (error), in two forms:
+  - Width, on the first pass: the natural width at the table font is
+    compared with the measure.
+  - Height, on the second pass: each table writes its bottom (after the
+    caption line) to the aux file with `\savepos`. The next pass compares it
+    with the body bottom, and only when the row count and table height still
+    match, so a stale aux file never raises a false error. The message gives
+    the overflow in mm and the rows that fit: rows − ⌈overflow / row
+    height⌉.
+- **`\RKKey{…}`:** a filled `Accent` band (0.6 mm padding, kerned so the
+  value keeps its column edge), white text, bold unless the current family
+  is mono. A second key on the same page logs `PRESENTATION_KEY_MULTIPLE`
+  (warning). Keys are not counted while the table is being measured.
+- **`\RKKeyNote{…}` / `note=`:** a run-in prefix on the next caption line
+  (`Highlighted: … · Table 1. …`). With no caption it stands alone.
+- **Contract:** `slidetable` (composition) and `RKKey`/`RKKeyNote`
+  (commands) are registered for `presentation`, `since` 1.11.0,
+  `experimental`. The contract parser now reads `+b` as the collected
+  environment body, not an argument.
+
+**Deviations from §4 A2:**
+
+- **No `TableMinRowHeight` token.** Row height follows from the table font
+  and `TableRowStretch` (array struts are 0.7/0.3 of the stretched
+  baseline, about 5.1 mm per row). A separate minimum adds nothing.
+- **`tabular*`, not `tabularx`.** Columns are natural width, with extra
+  space spread between them. This keeps numeric right edges exact (AC4,
+  ± 0.3 pt) and avoids wrapping cells.
+- **Tabular figures:** Libertinus Sans figures are already tabular, so no
+  font feature is set.
+- **Mono size:** `i` cells render at 8.8 pt, because Libertinus Mono is
+  loaded scaled to match the sans x-height. The 9 pt floor test covers
+  text, numeric and header cells.
+- **AC4 key colour:** the key is white bold on an `Accent` fill, not bold
+  `Accent` text, so that it survives greyscale (the review's
+  colour-alone concern).
+- **Markdown filter deferred.** `slide-tables.lua` (pipe table to
+  `slidetable`, with `.key` spans to `\RKKey`) is not in this change. The
+  course decks are direct TeX, so they can adopt `slidetable` now. The
+  filter can follow with A9.
+
+**Verification:**
+
+- `tests/test_slide_tables.py`: 13 tests, all passing. They cover:
+  - the flush-left Ink band covering the header only;
+  - the 144/110 mm measures;
+  - shared numeric right edges (± 0.3 pt);
+  - mono `i` cells and the size floor;
+  - key fill and bold;
+  - the run-in caption with the key note, and without one;
+  - 11 rows failing with "at most 7 fit";
+  - 6 rows fitting in both themes;
+  - the width overflow, the unknown role, and the second-key warning.
+- `tests/test_agent_contract.py`: a new test for `+b` parsing.
+- `reportkit docs --check` passes.
+- A rendered check of the executive frame shows the table, key and caption
+  line as specified.
+- **Full suite:** the first run found one new failure. The layout caption
+  test caught a stray leading "·" on captions without a key note: the empty
+  prefix was defined `\long`, so the `\ifx` test against `\@empty` never
+  matched. After the fix the presentation suites (layout, tables,
+  compositions, authoring) pass: 47 tests. The other 23 failures and errors
+  are the pre-existing baseline set.
+

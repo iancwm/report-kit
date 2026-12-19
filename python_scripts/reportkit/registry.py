@@ -123,6 +123,13 @@ def parse_xparse_signature(spec: str) -> list[dict[str, Any]]:
             continue
         token = spec[index]
         index += 1
+        if token == "+":
+            # Long-argument modifier: changes \par handling, not arity.
+            continue
+        if token == "b":
+            # The environment body, collected for the begin code; it is the
+            # environment's content, not an argument an author passes.
+            continue
         position += 1
         if token == "m":
             result.append({"position": position, "specifier": "m", "required": True, "default": None})

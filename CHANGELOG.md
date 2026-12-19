@@ -7,6 +7,16 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- `slidetable` for presentation slides: one table treatment for both slide
+  themes (bold white header on an Ink band, no body rules, a closing
+  hairline, flush left on the full or prose measure). Columns are roles:
+  `t` text, `n` numeric (right), `i` identifier (monospace), `c` centred.
+  The table font (10 pt body, 9 pt header) is a floor: a table too wide or
+  too tall for its frame stops the build with `PRESENTATION_TABLE_OVERFLOW`,
+  which names the rows that fit. `\RKKey` marks the one key cell with a
+  filled Accent band and bold text; `\RKKeyNote` (or `note=`) prefixes the
+  run-in caption line, which reads `Table N.` for tables. The contract
+  parser now accepts a collected environment body (`+b`).
 - Release status and the release text gate. A profile in `publication.yaml`
   can set `status` (an empty string shows none) and `running_title`; the
   slide footline then reads footer · running title · status · page.

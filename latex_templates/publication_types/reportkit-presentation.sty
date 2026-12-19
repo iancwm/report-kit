@@ -582,6 +582,266 @@
 }
 
 % -----------------------------------------------------------------------------
+% Slide tables
+% -----------------------------------------------------------------------------
+% One theme-owned table treatment for slides: the first row is a header on an
+% Ink band, body rows sit on white, a hairline closes the table. Columns are
+% roles, not alignments: t text, n numeric (right; Libertinus figures are
+% tabular by default), i identifier (monospace, so b0/bo and E0004 read
+% unambiguously), c centred; l and r are accepted as t and n. Width is the
+% full measure (three or more columns) or the prose measure (two), always
+% flush left. The table font is a floor: a table that does not fit is an
+% error, never a smaller table.
+\RequirePackage{array}
+\newsavebox{\rkpresentation@tablebox}
+\newlength{\rkpresentation@tablebanddepth}
+\newlength{\rkpresentation@tablewidth}
+\newlength{\rkpresentation@tabletotal}
+\newlength{\rkpresentation@tablerowheight}
+\newcount\rkpresentation@tablerowcount
+\newif\ifrkpresentation@tablehead
+\newif\ifrkpresentation@measuring
+\newcounter{rkpresentation@slidetables}
+\newcommand{\rkpresentation@tablewidthmode}{auto}
+\newcommand{\rkpresentation@tablecaption}{}
+\newcommand{\rkpresentation@tablesource}{}
+\newcommand{\rkpresentation@tablenote}{}
+\newcommand{\rkpresentation@tableheadrow}{}
+\newcommand{\rkpresentation@tablebodyrows}{}
+\pgfkeys{
+  /reportkit/slidetable/.is family,
+  /reportkit/slidetable/.cd,
+  width/.store in=\rkpresentation@tablewidthmode,
+  caption/.store in=\rkpresentation@tablecaption,
+  source/.store in=\rkpresentation@tablesource,
+  note/.store in=\rkpresentation@tablenote,
+}
+\newcommand{\rkpresentation@tablecell}{%
+  \ifrkpresentation@tablehead
+    \RKTokPresentationTableHeadFont\bfseries\color{white}%
+  \else
+    \RKTokPresentationTableFont\color{Ink}%
+  \fi
+}
+\newcommand{\rkpresentation@tableid}{\ifrkpresentation@tablehead\else\ttfamily\fi}
+\newcommand{\rkpresentation@tableerror}[2]{%
+  \PackageError{reportkit-presentation}{PRESENTATION_TABLE_#1: #2}%
+    {See references/presentation-authoring.md, Slide tables.}%
+}
+\ExplSyntaxOn
+\tl_new:N \l__rkpresentation_table_spec_tl
+\int_new:N \l__rkpresentation_table_cols_int
+\seq_new:N \l__rkpresentation_table_rows_seq
+\tl_new:N \l__rkpresentation_table_head_tl
+% Column roles to an array preamble; counts the columns.
+\cs_new_protected:Npn \rkpresentation@tablespec #1
+  {
+    \tl_clear:N \l__rkpresentation_table_spec_tl
+    \int_zero:N \l__rkpresentation_table_cols_int
+    \tl_map_inline:nn {#1}
+      {
+        \int_incr:N \l__rkpresentation_table_cols_int
+        \str_case:nnF {##1}
+          {
+            {t} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}l } }
+            {l} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}l } }
+            {n} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}r } }
+            {r} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}r } }
+            {i} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell\rkpresentation@tableid}l } }
+            {c} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}c } }
+          }
+          {
+            \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}l }
+            \rkpresentation@tableerror{COLUMN}
+              { slidetable~column~roles~are~t,~n,~i~and~c~(l~and~r~are~accepted~as~t~and~n);~got~'##1'. }
+          }
+      }
+  }
+% Rows split at top-level \\; blank rows dropped. The first row is the
+% header; the rest are rejoined as the body. Counts the body rows.
+\cs_new_protected:Npn \rkpresentation@tablerows #1
+  {
+    \seq_set_split:Nnn \l__rkpresentation_table_rows_seq { \\ } {#1}
+    \seq_remove_all:Nn \l__rkpresentation_table_rows_seq { }
+    \seq_pop_left:NNF \l__rkpresentation_table_rows_seq \l__rkpresentation_table_head_tl
+      { \tl_clear:N \l__rkpresentation_table_head_tl }
+    \cs_set:Npx \rkpresentation@tableheadrow { \exp_not:V \l__rkpresentation_table_head_tl }
+    \cs_set:Npx \rkpresentation@tablebodyrows
+      { \seq_use:Nn \l__rkpresentation_table_rows_seq { \\ } }
+    \rkpresentation@tablerowcount = \seq_count:N \l__rkpresentation_table_rows_seq \scan_stop:
+  }
+\cs_new:Npn \rkpresentation@tablecols { \int_use:N \l__rkpresentation_table_cols_int }
+\cs_new_protected:Npn \rkpresentation@tablesetpreamble
+  { \tl_set_eq:NN \rkpresentation@tablepreamble \l__rkpresentation_table_spec_tl }
+% Millimetres, one decimal, from a dimension.
+\cs_new:Npn \rkpresentation@mm #1 { \fp_eval:n { round( \dim_to_fp:n {#1} / \dim_to_fp:n {1mm} , 1) } }
+% Rows that still fit: rows - ceil(overflow / row height), at least 0.
+\cs_new:Npn \rkpresentation@rowsthatfit #1#2#3
+  { \int_max:nn { 0 } { #1 - \fp_eval:n { ceil( \dim_to_fp:n {#2} / \dim_to_fp:n {#3} ) } } }
+\ExplSyntaxOff
+\newcommand{\rkpresentation@tablepreamble}{}
+% #1 preamble, #2 environment (tabular / tabular*), #3 width (tabular*),
+% #4 0 for the whole table (1 sets the header row alone).
+\newcommand{\rkpresentation@tablealign}[4]{%
+  \global\rkpresentation@tableheadtrue
+  \ifstrequal{#2}{tabular*}%
+    {\begin{tabular*}{#3}[t]{@{\hspace{\tabcolsep}\extracolsep{\fill}}#1@{\hspace{\tabcolsep}}}}%
+    {\begin{tabular}[t]{@{\hspace{\tabcolsep}}#1@{\hspace{\tabcolsep}}}}%
+    \rkpresentation@tableheadrow\\%
+    \noalign{\global\rkpresentation@tableheadfalse}%
+    \ifnum#4=0 \expandafter\rkpresentation@tablebodyrows\fi
+  \ifstrequal{#2}{tabular*}{\end{tabular*}}{\end{tabular}}%
+}
+% <reportkit-contract>
+% {"kind":"command","description":"RKKey","arguments":[{"name":"value","type":"text","description":"The one cell, figure or phrase the slide is about."}],"constraints":[{"code":"one_key_per_frame","description":"One key per frame; a second \\RKKey on the same page emits the PRESENTATION_KEY_MULTIPLE warning."},{"code":"not_colour_alone","description":"Marks with a filled Accent band and bold white text, so the emphasis survives greyscale and colour-vision differences; identifiers in monospace stay regular weight."}],"example":"E0004 & 98.26 & \\RKKey{99.26} \\\\","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\newcount\rkpresentation@keycount
+\newcount\rkpresentation@keypage
+\newcommand{\RKKey}[1]{%
+  \ifrkpresentation@measuring\else
+    \ifnum\rkpresentation@keypage=\c@page
+      \global\advance\rkpresentation@keycount\@ne
+    \else
+      \global\rkpresentation@keypage=\c@page
+      \global\rkpresentation@keycount=\@ne
+    \fi
+    \ifnum\rkpresentation@keycount=\tw@
+      \PackageWarning{reportkit-presentation}{PRESENTATION_KEY_MULTIPLE: more than one \string\RKKey\space on page \the\c@page; a slide has one key}%
+    \fi
+  \fi
+  \begingroup
+    \setlength{\fboxsep}{.6mm}%
+    \kern-\fboxsep
+    \colorbox{Accent}{\color{white}%
+      \edef\rkpresentation@family{\f@family}%
+      \edef\rkpresentation@ttfamily{\ttdefault}%
+      \ifx\rkpresentation@family\rkpresentation@ttfamily\else\bfseries\fi
+      \strut#1}%
+    \kern-\fboxsep
+  \endgroup
+}
+% <reportkit-contract>
+% {"kind":"command","description":"RKKeyNote","arguments":[{"name":"note","type":"text","description":"Short annotation naming what the key shows, for example 'Highlighted: the edited close'."}],"constraints":[{"code":"run_in_caption","description":"Set as a run-in prefix on the next caption line ('note · Table N. caption'); with no caption it stands alone in the caption style."}],"example":"\\RKKeyNote{Highlighted: the edited close}","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\newcommand{\RKKeyNote}[1]{\gdef\rk@slides@captionprefix{#1}}
+% Stored position of each table's bottom from the previous pass:
+% {y from the page bottom (sp)}{body rows}{table height (sp)}.
+\newcommand{\rkpresentation@tablebottom}[4]{%
+  \expandafter\gdef\csname rkpresentation@tablepos@#1\endcsname{{#2}{#3}{#4}}%
+}
+\newcommand{\rkpresentation@tablecheck}[3]{%
+  % Only judge a layout that matches this pass; otherwise the next pass will.
+  \ifnum#2=\rkpresentation@tablerowcount
+    \ifdim#3sp=\rkpresentation@tabletotal
+      \ifdim#1sp<\dimexpr\paperheight-\RKTokPresentationBodyBottom\relax
+        \rkpresentation@tableerror{OVERFLOW}{%
+          Table \arabic{rkpresentation@slidetables} ends
+          \rkpresentation@mm{\paperheight-\RKTokPresentationBodyBottom-#1sp}\space mm
+          below the body area: it has \the\rkpresentation@tablerowcount\space body rows and
+          at most
+          \rkpresentation@rowsthatfit{\rkpresentation@tablerowcount}{\paperheight-\RKTokPresentationBodyBottom-#1sp}{\rkpresentation@tablerowheight}
+          fit on this frame. Split the rows across frames, reshape the table (for
+          example one row per entity), or cut columns. slidetable never sets a
+          table below the theme's table font}%
+      \fi
+    \fi
+  \fi
+}
+% <reportkit-contract>
+% {"kind":"composition","description":"Slidetable","arguments":[{"name":"options","type":"options","description":"Optional keys: width=auto|full|prose (auto is full for three or more columns, prose for two), caption={...}, source={...}, note={...} (a run-in annotation before the caption, as \\RKKeyNote)."},{"name":"columns","type":"text","description":"One role letter per column: t text, n numeric (right-aligned), i identifier (monospace), c centred; l and r are accepted as t and n."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; place it in a frame or a composition such as evidenceslide or fullvisual."},{"code":"header_row","description":"The first row is the header: bold, white on the Ink band. Body rows follow without vertical rules or striping, closed by a hairline."},{"code":"table_font_floor","description":"Cells use the theme's table font and are never scaled; there is no resizebox path."},{"code":"no_overflow","description":"A table wider than its measure, or whose bottom (with its caption line) falls below the body area, emits PRESENTATION_TABLE_OVERFLOW naming the rows that fit; the check runs on the second TeX pass."},{"code":"run_in_caption","description":"caption and source keys produce the run-in line 'Table N. caption · Source: ...' under the table."}],"example":"\\begin{frame}\n\\begin{evidenceslide}{The edited close moves one return}\n\\begin{slidetable}[caption={Closes by entity.},source={Synthetic record.}]{i n n}\nEntity & Run A & Run B \\\\\nE0004 & 98.26 & \\RKKey{99.26} \\\\\n\\end{slidetable}\n\\end{evidenceslide}\n\\end{frame}","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentEnvironment{slidetable}{O{} m +b}{%
+  \pgfkeys{/reportkit/slidetable/.cd,width=auto,caption={},source={},note={},#1}%
+  \stepcounter{rkpresentation@slidetables}%
+  \rkpresentation@tablespec{#2}%
+  \rkpresentation@tablerows{#3}%
+  \ifdefstring{\rkpresentation@tablewidthmode}{auto}{%
+    \ifnum\rkpresentation@tablecols>2 \def\rkpresentation@tablewidthmode{full}%
+    \else\def\rkpresentation@tablewidthmode{prose}\fi
+  }{}%
+  \ifdefstring{\rkpresentation@tablewidthmode}{prose}{%
+    \setlength{\rkpresentation@tablewidth}{\RKTokPresentationProseWidth}%
+    \ifdim\rkpresentation@tablewidth>\linewidth\setlength{\rkpresentation@tablewidth}{\linewidth}\fi
+  }{%
+    \ifdefstring{\rkpresentation@tablewidthmode}{full}{}{%
+      \rkpresentation@tableerror{WIDTH}{slidetable width must be auto, full or prose.}}%
+    \setlength{\rkpresentation@tablewidth}{\linewidth}%
+  }%
+  \rkpresentation@tablesetpreamble
+  \par
+  \begingroup
+    \sffamily\RKTokPresentationTableFont
+    \renewcommand{\arraystretch}{\RKTokPresentationTableRowStretch}%
+    \setlength{\tabcolsep}{\RKTokPresentationTableColSep}%
+    % Natural width: the floor check. Measuring mode keeps \RKKey quiet.
+    \global\rkpresentation@measuringtrue
+    \sbox{\rkpresentation@tablebox}{\rkpresentation@tablebuild{tabular}{}{0}}%
+    \ifdim\wd\rkpresentation@tablebox>\rkpresentation@tablewidth
+      \rkpresentation@tableerror{OVERFLOW}{%
+        Table \arabic{rkpresentation@slidetables} needs
+        \rkpresentation@mm{\wd\rkpresentation@tablebox}\space mm at the table font but
+        its measure is \rkpresentation@mm{\rkpresentation@tablewidth}\space mm. Cut or
+        shorten columns, or move the table to a frame of its own.}%
+    \fi
+    \global\rkpresentation@measuringfalse
+    \sbox{\rkpresentation@tablebox}{\rkpresentation@tablebuild{tabular*}{\rkpresentation@tablewidth}{0}}%
+    \global\rkpresentation@tabletotal=\dimexpr\ht\rkpresentation@tablebox+\dp\rkpresentation@tablebox\relax
+    % The [t] table's height is the header's strut height; the band adds
+    % the strut depth (array sets struts at .7/.3 of the stretched baseline).
+    \rkpresentation@tablebanddepth=\RKTokPresentationTableRowStretch\dimexpr.3\baselineskip\relax
+    \ifnum\rkpresentation@tablerowcount>0
+      \global\rkpresentation@tablerowheight=\dimexpr(\rkpresentation@tabletotal-\ht\rkpresentation@tablebox-\rkpresentation@tablebanddepth)/\rkpresentation@tablerowcount\relax
+    \else
+      \global\rkpresentation@tablerowheight=\baselineskip
+    \fi
+    \noindent\vbox{%
+      \hbox{\rlap{\color{Ink}\vrule width\rkpresentation@tablewidth
+          height\ht\rkpresentation@tablebox depth\rkpresentation@tablebanddepth}%
+        \usebox{\rkpresentation@tablebox}}%
+      \nointerlineskip
+      \hbox{\color{Hairline}\vrule width\rkpresentation@tablewidth height .5pt depth 0pt}%
+    }\par
+  \endgroup
+  \ifx\rkpresentation@tablenote\@empty\else
+    \expandafter\RKKeyNote\expandafter{\rkpresentation@tablenote}%
+  \fi
+  \begingroup
+    \def\rk@slides@captioncounter{table}%
+    \def\rk@slides@captionname{Table}%
+    \ifx\rkpresentation@tablecaption\@empty\else
+      \vskip 1mm
+      \expandafter\RKDiagramCaption\expandafter{\rkpresentation@tablecaption}%
+    \fi
+    \ifx\rkpresentation@tablesource\@empty\else
+      \expandafter\RKDiagramSource\expandafter{\rkpresentation@tablesource}%
+    \fi
+    \RKDiagramCaptionEnd
+  \endgroup
+  \rkpresentation@tablemark
+}{}
+% Write this table's bottom (after its caption line) to the aux file at
+% shipout; compare the previous pass's value now.
+\newcommand{\rkpresentation@tablemark}{%
+  \edef\rkpresentation@tableid{\arabic{rkpresentation@slidetables}}%
+  \ifcsname rkpresentation@tablepos@\rkpresentation@tableid\endcsname
+    \expandafter\expandafter\expandafter\rkpresentation@tablecheck
+      \csname rkpresentation@tablepos@\rkpresentation@tableid\endcsname
+  \fi
+  \if@filesw
+    \savepos
+    \edef\rkpresentation@tmp{%
+      \write\@auxout{\string\rkpresentation@tablebottom
+        {\rkpresentation@tableid}{\noexpand\the\noexpand\lastypos}%
+        {\the\rkpresentation@tablerowcount}{\number\rkpresentation@tabletotal}}}%
+    \rkpresentation@tmp
+  \fi
+}
+\AtBeginDocument{\immediate\write\@auxout{\string\providecommand\string\rkpresentation@tablebottom[4]{}}}
+\newcommand{\rkpresentation@tablebuild}[3]{%
+  \expandafter\rkpresentation@tablealign\expandafter{\rkpresentation@tablepreamble}{#1}{#2}{#3}%
+}
+
+% -----------------------------------------------------------------------------
 % Full visual (shared implementation; also backs architectureslide)
 % -----------------------------------------------------------------------------
 % reportkit-contract: internal

@@ -223,9 +223,9 @@ ROLE_TABLE: dict[str, Any] = {
         members={"composition": (
             "titleslide", "sectiondivider", "appendixdivider", "messageslide", "assertionslide", "referenceslide",
             "agendaslide",
-            "evidenceslide", "cardgrid", "visualtext", "chartslide", "tableslide", "fullvisual",
+            "evidenceslide", "cardgrid", "visualtext", "chartslide", "tableslide", "slidetable", "fullvisual",
             "architectureslide", "comparison", "threepart", "herometric", "closingslide",
-        ), "command": ("referenceitem", "carditem", "comparisoncolumn", "threepartcolumn")},
+        ), "command": ("referenceitem", "carditem", "comparisoncolumn", "threepartcolumn", "RKKey", "RKKeyNote")},
         native=_PRESENTATION,
     ),
     "references_and_contents": _family(
@@ -306,10 +306,10 @@ _NATIVE: dict[str, dict[str, tuple[str, ...]]] = {
         "chart": ("bar_chart", "timeseries", "waterfall_chart", "scatter_plot", "timeline_chart"),
         "composition": (
             "diagram", "titleslide", "sectiondivider", "appendixdivider", "messageslide", "assertionslide",
-            "referenceslide", "agendaslide", "evidenceslide", "cardgrid", "visualtext", "chartslide", "tableslide", "fullvisual",
+            "referenceslide", "agendaslide", "evidenceslide", "cardgrid", "visualtext", "chartslide", "tableslide", "slidetable", "fullvisual",
             "architectureslide", "comparison", "threepart", "herometric", "closingslide",
         ),
-        "command": ("referenceitem", "carditem", "comparisoncolumn", "threepartcolumn", *_REFERENCES_COMMANDS),
+        "command": ("referenceitem", "carditem", "comparisoncolumn", "threepartcolumn", "RKKey", "RKKeyNote", *_REFERENCES_COMMANDS),
     },
 }
 _ALLOWED: dict[str, dict[str, tuple[str, ...]]] = {
