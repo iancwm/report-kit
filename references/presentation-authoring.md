@@ -99,6 +99,36 @@ for entity, close in rows:
 - `\RKCode{…}` sets a path, identifier or keyword in mono inside running text or a TikZ node.
 - Markdown code blocks (Pandoc's `Shaded`) and the TeX `codeblock` primitive use the same font and palette on slides.
 
+## In-frame answers and handouts
+
+A question frame can reveal its own answer instead of handing it to the next frame:
+
+```latex
+\begin{frame}
+\begin{evidenceslide}[role=question]{Which input changed?}
+The case: two runs, one edited close.
+\begin{answer}
+Only the edited close for E0004.
+\end{answer}
+\end{evidenceslide}
+\end{frame}
+```
+
+- The live PDF shows the frame twice: the question, then the same page with the answer. The answer's space is reserved on the first page, so nothing moves, and the footer shows the same frame number on both pages.
+- An in-frame answer satisfies the question–answer rule. Following it with an `answer` or `consequence` frame stops the build with `PRESENTATION_QUESTION_ANSWERED_TWICE`; `answer` outside a question frame stops it with `PRESENTATION_ANSWER_OUTSIDE_QUESTION`.
+- A profile with `presentation.mode: handout` builds with Beamer's `handout` option: overlays collapse and each frame prints once, with its answer. The handout is the revision copy, from the same source:
+
+```yaml
+profiles:
+  handout:
+    presentation:
+      mode: handout
+    output:
+      directory: build/handout
+```
+
+Give the handout profile its own `output.directory` so it does not replace the live PDF. With overlays, page count can exceed frame count; regression checks compare frame counts.
+
 ## Footer, draft status, and release
 
 The slide footline reads, left to right: the `\setreportkitfooter` text, an
@@ -144,6 +174,7 @@ This section is generated from source-adjacent and explicit virtual contract met
 | Name | Signature | Arguments | Constraints | Stability | Canonical example |
 | --- | --- | --- | --- | --- | --- |
 | `agendaslide` | `O{}` | `title` (text, optional=) — Heading; defaults to Agenda. | Content only; wrap in \begin{frame}...\end{frame}. | experimental since 1.11.0 | <code>\begin{frame}&lt;br&gt;\begin{agendaslide}&lt;br&gt;\end{agendaslide}&lt;br&gt;\end{frame}</code> |
+| `answer` | `` | — | Valid only inside evidenceslide with role=question; elsewhere it emits PRESENTATION_ANSWER_OUTSIDE_QUESTION.<br>The answer is uncovered on the frame's second overlay page with its space reserved on the first, so the layout does not move. In handout mode (presentation.mode: handout) the frame prints once with the answer.<br>An in-frame answer satisfies the question-answer rule; following it with an answer or consequence frame emits PRESENTATION_QUESTION_ANSWERED_TWICE. | experimental since 1.11.0 | <code>\begin{frame}&lt;br&gt;\begin{evidenceslide}[role=question]{Which input changed?}&lt;br&gt;The case.&lt;br&gt;\begin{answer}&lt;br&gt;Only the edited close.&lt;br&gt;\end{answer}&lt;br&gt;\end{evidenceslide}&lt;br&gt;\end{frame}</code> |
 | `appendixdivider` | `m` | `title` (text, required) — Appendix title, also registered as a \section (prefixed Appendix:) for the PDF outline/bookmarks. | Content only; wrap in \begin{frame}[plain]...\end{frame}. | stable since 1.9.3 | <code>\begin{frame}[plain]&lt;br&gt;\begin{appendixdivider}{Example}&lt;br&gt;\end{appendixdivider}&lt;br&gt;\end{frame}</code> |
 | `architectureslide` | `O{} O{}` | `caption` (text, optional=) — Optional caption, typeset the same way a diagram's is.<br>`source` (text, optional=) — Optional source line. | Same layout as fullvisual; named separately so an author or agent authoring an architecture slide finds it directly.<br>Content only; wrap in \begin{frame}...\end{frame}. | stable since 1.9.3 | <code>\begin{frame}&lt;br&gt;\begin{architectureslide}[][]&lt;br&gt;Example content.&lt;br&gt;\end{architectureslide}&lt;br&gt;\end{frame}</code> |
 | `assertionslide` | `O{} m O{}` | `options` (options, optional=) — Optional key list: kicker={...}; takeaway={...} for a Takeaway bar or prompt={...} for a Your turn bar (one of the two).<br>`assertion` (text, required) — The single working-slide assertion.<br>`deck` (text, optional=) — Optional short supporting sentence in the deck hierarchy. | Content only; wrap in \begin{frame}...\end{frame}.<br>The header starts at the theme's fixed header origin, is bounded by the theme's maximum header height, and is followed by the theme's header gap; body typography is not reduced to rescue an invalid assertion.<br>The assertion resolves to standard, compact, or invalid; invalid emits PRESENTATION_ASSERTION_TOO_LONG.<br>takeaway={...} or prompt={...} adds one bar (one or two lines) whose bottom sits on the body bottom. Both keys emit PRESENTATION_BAR_CONFLICT; more than two lines emits PRESENTATION_BAR_TOO_LONG; content reaching into the bar or its gap emits PRESENTATION_BAR_COLLISION on the second TeX pass. | stable since 1.9.3 | <code>\begin{frame}&lt;br&gt;\begin{assertionslide}[kicker={Parenting constitution}]{Six household rules prevent most major unforced errors.}[Agree on these before you are tired.]&lt;br&gt;Evidence body.&lt;br&gt;\end{assertionslide}&lt;br&gt;\end{frame}</code> |

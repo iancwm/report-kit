@@ -52,8 +52,13 @@ BIBLIOGRAPHY_KEYS = ("file", "style", "title", "include_uncited")
 # text. Matches are errors under the final/release profiles, info otherwise.
 RELEASE_KEYS = ("forbid_text",)
 STRICT_PROFILES = frozenset({"final", "release"})
+# Presentation build options: ``mode`` slides (default) or handout (Beamer's
+# handout option: overlays collapse, one page per frame); ``require_notes``
+# makes `reportkit check` report content frames without a speaker note.
+PRESENTATION_KEYS = ("mode", "require_notes")
+PRESENTATION_MODES = ("slides", "handout")
 KNOWN = IDENTITY_KEYS + DOCUMENT_KEYS + LICENSE_KEYS + VALIDATION_KEYS + OUTPUT_KEYS + THEME_KEYS
-SECTIONS = ("publication", "document", "license", "theme", "brand", "profiles", "validation", "output", "bibliography", "release")
+SECTIONS = ("publication", "document", "license", "theme", "brand", "profiles", "validation", "output", "bibliography", "release", "presentation")
 
 
 def _strip_comment(value: str) -> str:
@@ -239,6 +244,7 @@ def _known_for(section: str) -> tuple[str, ...]:
         "output": OUTPUT_KEYS,
         "bibliography": BIBLIOGRAPHY_KEYS,
         "release": RELEASE_KEYS,
+        "presentation": PRESENTATION_KEYS,
     }.get(section, KNOWN)
 
 
@@ -263,7 +269,7 @@ def _validate_and_normalize(raw: dict[str, Any], source: Path) -> dict[str, Any]
     if unknown_top:
         key = sorted(unknown_top)[0]
         raise ValueError(f"{source}: unknown key {key}; known keys: {', '.join(SECTIONS)}")
-    for section in ("publication", "document", "license", "theme", "brand", "validation", "output", "bibliography", "release"):
+    for section in ("publication", "document", "license", "theme", "brand", "validation", "output", "bibliography", "release", "presentation"):
         value = raw.get(section)
         if value is not None and not isinstance(value, dict):
             raise ValueError(f"{source}: {section} must be a mapping")
@@ -572,6 +578,18 @@ def resolve_release(config: dict[str, Any], profile: str | None = None) -> dict[
             raise ValueError(f"release.forbid_text pattern {pattern!r} is not a valid regular expression: {exc}") from exc
     strict = (profile or "draft").casefold() in STRICT_PROFILES
     return {"forbid_text": list(patterns), "severity": "error" if strict else "info"}
+
+
+def resolve_presentation(config: dict[str, Any], profile: str | None = None) -> dict[str, Any]:
+    """Resolve presentation build options for the selected profile."""
+    section = _profile_section(config, "presentation", profile)
+    mode = section.get("mode", "slides")
+    if mode not in PRESENTATION_MODES:
+        raise ValueError(f"presentation.mode must be one of {', '.join(PRESENTATION_MODES)}; got {mode!r}")
+    require_notes = section.get("require_notes", False)
+    if not isinstance(require_notes, bool):
+        raise ValueError("presentation.require_notes must be true or false")
+    return {"mode": mode, "require_notes": require_notes}
 
 
 def resolve_bibliography_section(config: dict[str, Any], profile: str | None = None) -> dict[str, Any]:

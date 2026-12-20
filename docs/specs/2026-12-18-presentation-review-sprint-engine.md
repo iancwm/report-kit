@@ -1,6 +1,6 @@
 # Sprint A (engine): presentation review follow-up
 
-**Status:** A1–A3 and A5 implemented (see Appendix B; the A2 Markdown filter is deferred); A4 and A6–A9 proposed
+**Status:** A1–A5 implemented (see Appendix B; the A2 Markdown filter is deferred); A6–A9 proposed
 **Date:** 2026-12-18
 **Repository:** `iancwm/report-kit` (this repository)
 **Companion:** Sprint B (content) in `iancwm/quant-finance-data-engineering-course`,
@@ -714,4 +714,50 @@ contract blocks adjacent, and appear in `primitive-contract.md`.
 - **Bug found on the way:** `2\RKTokPresentationCardPadding` expands to
   `23.5mm`, not twice 3.5 mm. The width check now subtracts each length
   separately.
+
+### A4 — in-frame reveal and handout
+
+**Shipped:**
+
+- **`answer` environment** (`reportkit-presentation.sty`), valid only
+  inside `evidenceslide[role=question]` (a local flag set by
+  `evidenceslide`). Its content sits in Beamer's `uncoverenv<2->`, so the
+  space is reserved on page 1 and the answer appears on page 2. Both pages
+  carry the same frame number. It is headed by an Accent "ANSWER" kicker.
+- **Pairing:** the environment clears the pending question and records the
+  frame. An `answer` or `consequence` frame directly after it raises
+  `PRESENTATION_QUESTION_ANSWERED_TWICE`. `answer` elsewhere raises
+  `PRESENTATION_ANSWER_OUTSIDE_QUESTION`.
+- **Handout:** a new `presentation` section in `publication.yaml` (and in
+  profiles) with `mode: slides|handout` and `require_notes` (used by A7),
+  resolved by `resolve_presentation`. The build always writes
+  `reportkit-class-options.tex`; for handout it holds
+  `\PassOptionsToClass{handout}{beamer}`. `reportkit-slides.cls` inputs it
+  before loading Beamer.
+- **AC10** in the 2026-12-10 spec now reads "frame count unchanged".
+
+**Deviations:**
+
+- **Options file, not a command-line option.** Beamer reads `handout` only
+  as a class option. A file next to the build keeps the staged
+  `publication.tex` unchanged and works for direct-TeX and Markdown decks
+  alike.
+- **Same output name.** A handout build writes the same PDF name as the
+  live build. The docs tell authors to give the handout profile its own
+  `output.directory`.
+- **No regression helper changed:** none compared page counts.
+
+**Verification:**
+
+- `tests/test_presentation_answer.py`: 7 tests, all passing. They cover:
+  - live: 3 pages for question plus claim, the answer only on page 2, the
+    same footer number, and no layout shift;
+  - handout: 2 pages, with the answer;
+  - the outside and twice errors;
+  - profile resolution and validation;
+  - the options file.
+- **End to end** on the scratch copy of course Week 1 with a `handout`
+  profile: `reportkit build --profile handout` exits 0, the staged options
+  file holds the handout option, and the PDF has 18 pages. This deck has
+  no overlays.
 

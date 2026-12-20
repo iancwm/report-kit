@@ -223,7 +223,7 @@ ROLE_TABLE: dict[str, Any] = {
         members={"composition": (
             "titleslide", "sectiondivider", "appendixdivider", "messageslide", "assertionslide", "referenceslide",
             "agendaslide",
-            "evidenceslide", "cardgrid", "visualtext", "chartslide", "tableslide", "slidetable", "slidecode", "fullvisual",
+            "evidenceslide", "cardgrid", "visualtext", "chartslide", "tableslide", "slidetable", "slidecode", "answer", "fullvisual",
             "architectureslide", "comparison", "threepart", "herometric", "closingslide",
         ), "command": ("referenceitem", "carditem", "comparisoncolumn", "threepartcolumn", "RKKey", "RKKeyNote", "RKCode")},
         native=_PRESENTATION,
@@ -306,7 +306,7 @@ _NATIVE: dict[str, dict[str, tuple[str, ...]]] = {
         "chart": ("bar_chart", "timeseries", "waterfall_chart", "scatter_plot", "timeline_chart"),
         "composition": (
             "diagram", "titleslide", "sectiondivider", "appendixdivider", "messageslide", "assertionslide",
-            "referenceslide", "agendaslide", "evidenceslide", "cardgrid", "visualtext", "chartslide", "tableslide", "slidetable", "slidecode", "fullvisual",
+            "referenceslide", "agendaslide", "evidenceslide", "cardgrid", "visualtext", "chartslide", "tableslide", "slidetable", "slidecode", "answer", "fullvisual",
             "architectureslide", "comparison", "threepart", "herometric", "closingslide",
         ),
         "command": ("referenceitem", "carditem", "comparisoncolumn", "threepartcolumn", "RKKey", "RKKeyNote", "RKCode", *_REFERENCES_COMMANDS),

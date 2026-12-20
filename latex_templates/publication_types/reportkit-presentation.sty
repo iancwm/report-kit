@@ -403,6 +403,11 @@
 \newif\ifrkpresentation@answers
 \newif\ifrkpresentation@resolved
 \newcount\rkpresentation@questionframe
+% Frame whose question was answered in place (by the answer environment);
+% an answer/consequence frame right after it answers it a second time.
+\newcount\rkpresentation@answeredinframe
+\rkpresentation@answeredinframe=-2 % no frame yet (frame 1 must not look "next")
+\newif\ifrkpresentation@inquestion
 \newcommand{\rkpresentation@unanswered}{%
   \global\rkpresentation@questionpendingfalse
   \PackageError{reportkit-presentation}{PRESENTATION_QUESTION_UNANSWERED}{%
@@ -451,6 +456,12 @@
     \ifx\rkpresentation@evidencerole\rkpresentation@tmp\rkpresentation@answerstrue\fi
     \rkpresentation@resolvedfalse
     \ifrkpresentation@answers
+      \ifnum\value{framenumber}=\numexpr\rkpresentation@answeredinframe+1\relax
+        \PackageError{reportkit-presentation}{PRESENTATION_QUESTION_ANSWERED_TWICE}{%
+          The question on frame \the\rkpresentation@answeredinframe\space already
+          reveals its answer with the answer environment. Drop the in-frame
+          answer, or give this frame another role (claim or worked).}%
+      \fi
       \ifrkpresentation@questionpending
         \ifnum\value{framenumber}=\numexpr\rkpresentation@questionframe+1\relax
           \global\rkpresentation@questionpendingfalse
@@ -485,6 +496,12 @@
     \rkpresentation@setrolelabels{Claim}{Evidence}%
   \fi
   \rkpresentation@checkrole{#2}%
+  \def\rkpresentation@tmp{question}%
+  \ifx\rkpresentation@evidencerole\rkpresentation@tmp
+    \rkpresentation@inquestiontrue
+  \else
+    \rkpresentation@inquestionfalse
+  \fi
   % The headline is a working-slide assertion, not a hero message: it uses
   % the same bounded header as assertionslide, with the role as the kicker.
   \rkpresentation@fitassertion{#2}{}%
@@ -509,6 +526,33 @@
     \rkpresentation@placebar{Your turn}%
   \fi
   \rkpresentation@anchortop
+}
+
+% In-frame reveal: the answer to a question frame on the frame's second
+% overlay page. Its space is reserved on the first page (uncover, not
+% only), so nothing moves when it appears; the frame number, and so the
+% footer, is the same on both pages. Under Beamer's handout option the
+% overlays collapse and the frame prints once, with its answer.
+% <reportkit-contract>
+% {"kind":"composition","description":"Answer","arguments":[],"constraints":[{"code":"question_frame_only","description":"Valid only inside evidenceslide with role=question; elsewhere it emits PRESENTATION_ANSWER_OUTSIDE_QUESTION."},{"code":"reveal_on_second_page","description":"The answer is uncovered on the frame's second overlay page with its space reserved on the first, so the layout does not move. In handout mode (presentation.mode: handout) the frame prints once with the answer."},{"code":"answered_once","description":"An in-frame answer satisfies the question-answer rule; following it with an answer or consequence frame emits PRESENTATION_QUESTION_ANSWERED_TWICE."}],"example":"\\begin{frame}\n\\begin{evidenceslide}[role=question]{Which input changed?}\nThe case.\n\\begin{answer}\nOnly the edited close.\n\\end{answer}\n\\end{evidenceslide}\n\\end{frame}","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentEnvironment{answer}{}{%
+  \ifrkpresentation@inquestion
+    \global\rkpresentation@questionpendingfalse
+    \global\rkpresentation@answeredinframe=\value{framenumber}\relax
+  \else
+    \PackageError{reportkit-presentation}{PRESENTATION_ANSWER_OUTSIDE_QUESTION}{%
+      The answer environment reveals the answer to a question frame. Use it
+      inside evidenceslide with role=question.}%
+  \fi
+  \par
+  \begin{uncoverenv}<2->%
+  \vskip 2mm
+  {\sffamily\RKTokPresentationKickerFont\bfseries\color{Accent}\MakeUppercase{Answer}\par}%
+  \vskip 1mm
+}{%
+  \par
+  \end{uncoverenv}%
 }
 
 % -----------------------------------------------------------------------------

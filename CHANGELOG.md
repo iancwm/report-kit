@@ -7,6 +7,14 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- In-frame answers: `\begin{answer}…\end{answer}` inside
+  `evidenceslide[role=question]` reveals the answer on the frame's second
+  overlay page, with its space reserved. It satisfies the question–answer
+  rule; a following answer/consequence frame is
+  `PRESENTATION_QUESTION_ANSWERED_TWICE`, and `answer` elsewhere is
+  `PRESENTATION_ANSWER_OUTSIDE_QUESTION`. A new `presentation` section in
+  `publication.yaml` takes `mode: handout` (Beamer's handout option: one
+  page per frame, answers shown) and `require_notes`.
 - Code on slides: `slidecode[language=…,command=…,output=…,caption=…,source=…]`
   sets verbatim code in a white, hairline-framed box with a Muted left rail,
   mono at the theme's code size (glyphs about 9.7 pt), keywords in Accent.

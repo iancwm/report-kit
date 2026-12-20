@@ -501,7 +501,9 @@ asserts the following with the PyMuPDF helpers in `tests/geometry.py`
     build with no new warnings except intended `PRESENTATION_*` advisories.
 - **AC10 Content invariants (regression on existing examples and the
   sample deck).**
-  - Page count is unchanged.
+  - Frame count is unchanged. (Page count equals frame count unless a
+    frame uses overlays, such as an in-frame `answer`; amended by A4 of the
+    2026-12-18 engine sprint.)
   - The `pdftotext` word sequence is unchanged, except that the caption and
     source now share a line (compare whitespace-normalised text).
   - Fonts are unchanged per `reportkit inspect`.
