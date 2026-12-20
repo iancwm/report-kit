@@ -86,6 +86,7 @@ from reportkit.config import (  # noqa: E402
     resolve_effective_theme,
     resolve_identity,
     resolve_output,
+    STRICT_PROFILES,
     resolve_presentation,
     resolve_release,
     resolve_theme,
@@ -93,6 +94,7 @@ from reportkit.config import (  # noqa: E402
     theme_font_policy_conflict,
 )
 from reportkit.manifest import unique_build_id, write_report  # noqa: E402
+from reportkit.speaker_notes import build_sidecar, missing_notes, sidecar_path_for  # noqa: E402
 from reportkit.composition_audit import audit_source, find_brief  # noqa: E402
 from reportkit.diagnostics import diagnostic_envelope, inspect_log, make_diagnostic, registered_exit_code  # noqa: E402
 from reportkit.languages import language_diagnostics, normalize_language_tag, resolve_language  # noqa: E402
@@ -1313,6 +1315,48 @@ def _inspect_pdf_stage(
     return None
 
 
+def _speaker_notes_stage(
+    *, output: Path, pdf: Path, presentation: dict[str, Any], profile: str | None,
+    report: dict[str, Any], report_path: Path, history_root: Path,
+) -> int | None:
+    """Write ``<slug>-notes.json`` beside the PDF from the slides class's records.
+
+    Only slide builds write ``publication.rknotes.jsonl``; other builds skip
+    this stage. With ``presentation.require_notes`` each content frame without
+    a note is ``RK_NOTES_MISSING``: a warning, or an error that fails the
+    build under the release and final profiles.
+    """
+    records = output / "publication.rknotes.jsonl"
+    if not records.is_file():
+        return None
+    sidecar = build_sidecar(records, pdf_name=pdf.name)
+    destination = sidecar_path_for(pdf)
+    destination.write_text(json.dumps(sidecar, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    report["speaker_notes"] = destination.name
+    if not presentation.get("require_notes"):
+        return None
+    strict = (profile or "draft").casefold() in STRICT_PROFILES
+    missing = missing_notes(sidecar)
+    if not missing:
+        return None
+    severity = "error" if strict else "warning"
+    findings = [
+        make_diagnostic(
+            "publication_validation",
+            f"frame {frame['frame']} ({frame['title'] or 'untitled'}) has no \\speakernote",
+            code="RK_NOTES_MISSING", severity=severity,
+            details={"frame": frame["frame"], "pages": frame["pages"], "title": frame["title"]},
+        )
+        for frame in missing
+    ]
+    report["diagnostics"] = _merge_diagnostic_envelopes(
+        report.get("diagnostics"), diagnostic_envelope(findings, passed=not strict),
+    )
+    if strict:
+        return _fail(report, report["diagnostics"], 3, report_path=report_path, history_root=history_root)
+    return None
+
+
 def build(args: argparse.Namespace) -> int:
     preflight = _preflight(args)
     if isinstance(preflight, int):
@@ -1597,6 +1641,13 @@ def build(args: argparse.Namespace) -> int:
     )
     if inspect_failure is not None:
         return inspect_failure
+
+    notes_failure = _speaker_notes_stage(
+        output=output, pdf=pdf, presentation=presentation, profile=profile,
+        report=report, report_path=report_path, history_root=history_root,
+    )
+    if notes_failure is not None:
+        return notes_failure
 
     report["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     # Both stages above already returned a failure code on a nonzero

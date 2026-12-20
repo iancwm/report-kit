@@ -225,7 +225,7 @@ ROLE_TABLE: dict[str, Any] = {
             "agendaslide",
             "evidenceslide", "cardgrid", "visualtext", "chartslide", "tableslide", "slidetable", "slidecode", "answer", "fullvisual",
             "architectureslide", "comparison", "threepart", "herometric", "closingslide",
-        ), "command": ("referenceitem", "carditem", "comparisoncolumn", "threepartcolumn", "RKKey", "RKKeyNote", "RKCode")},
+        ), "command": ("referenceitem", "carditem", "comparisoncolumn", "threepartcolumn", "RKKey", "RKKeyNote", "RKCode", "speakernote")},
         native=_PRESENTATION,
     ),
     "references_and_contents": _family(
@@ -309,7 +309,7 @@ _NATIVE: dict[str, dict[str, tuple[str, ...]]] = {
             "referenceslide", "agendaslide", "evidenceslide", "cardgrid", "visualtext", "chartslide", "tableslide", "slidetable", "slidecode", "answer", "fullvisual",
             "architectureslide", "comparison", "threepart", "herometric", "closingslide",
         ),
-        "command": ("referenceitem", "carditem", "comparisoncolumn", "threepartcolumn", "RKKey", "RKKeyNote", "RKCode", *_REFERENCES_COMMANDS),
+        "command": ("referenceitem", "carditem", "comparisoncolumn", "threepartcolumn", "RKKey", "RKKeyNote", "RKCode", "speakernote", *_REFERENCES_COMMANDS),
     },
 }
 _ALLOWED: dict[str, dict[str, tuple[str, ...]]] = {

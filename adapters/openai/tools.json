@@ -521,6 +521,38 @@
       "type": "function"
     },
     {
+      "description": "Print a slide deck's speaker notes (the <slug>-notes.json sidecar) as Markdown.",
+      "name": "reportkit_notes",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "out": {
+            "description": "write the Markdown here instead of printing it",
+            "type": "string"
+          },
+          "output_root": {
+            "description": "where publication build artefacts live",
+            "type": "string"
+          },
+          "pdf": {
+            "description": "pdf",
+            "type": "string"
+          },
+          "profile": {
+            "description": "publication config profile (for example, release)",
+            "type": "string"
+          },
+          "source_root": {
+            "description": "consumer publication project",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "strict": true,
+      "type": "function"
+    },
+    {
       "description": "Package a passing combined build.",
       "name": "reportkit_package",
       "parameters": {

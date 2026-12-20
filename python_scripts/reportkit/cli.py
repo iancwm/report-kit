@@ -564,6 +564,7 @@ def _run_check(args: argparse.Namespace) -> int:
         diagnostics.append(make_diagnostic("configuration_error", font_policy_conflict, code="RK_CONFIG_FONT_POLICY", primitive="theme.font_policy"))
     diagnostics.extend(bibliography_diagnostics(root, config, args.profile, document))
     diagnostics.extend(_release_diagnostics(root, config, args.profile, document))
+    diagnostics.extend(_notes_diagnostics(_output_root(args, root), config, args.profile))
     requested_theme = str(document.get("theme"))
     if requested_theme in THEMES:
         # Agent-contract spec section 13: fail early on RTL, malformed, or (under
@@ -619,6 +620,68 @@ def _run_check(args: argparse.Namespace) -> int:
 
 
 _DRAFT_VERSION_RE = re.compile(r"\\setreportkitversion\{[^}]*draft", re.IGNORECASE)
+
+
+def _notes_diagnostics(output_root: Path, config: dict[str, Any], profile: str | None) -> list[dict[str, Any]]:
+    """Speaker-note requirements, read from the latest build's sidecar.
+
+    Frames exist only after TeX runs, so ``check`` judges the sidecar the last
+    build wrote. With no build yet it says so (info) rather than guessing.
+    """
+    from .config import STRICT_PROFILES, resolve_presentation
+    from .speaker_notes import missing_notes, sidecar_path_for
+
+    try:
+        presentation = resolve_presentation(config, profile)
+    except ValueError as exc:
+        return [make_diagnostic("configuration_error", str(exc), code="RK_CONFIG_PRESENTATION", primitive="presentation")]
+    if not presentation["require_notes"]:
+        return []
+    pdf = _find_pdf(output_root / "combined")
+    sidecar_path = sidecar_path_for(pdf) if pdf else None
+    if not sidecar_path or not sidecar_path.is_file():
+        return [make_diagnostic(
+            "publication_validation", "presentation.require_notes is set but no speaker-notes sidecar exists yet; build first",
+            code="RK_NOTES_UNCHECKED", severity="info",
+        )]
+    sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    severity = "error" if (profile or "draft").casefold() in STRICT_PROFILES else "warning"
+    return [
+        make_diagnostic(
+            "publication_validation", f"frame {frame['frame']} ({frame.get('title') or 'untitled'}) has no \\speakernote",
+            code="RK_NOTES_MISSING", severity=severity,
+            details={"frame": frame["frame"], "pages": frame.get("pages"), "sidecar": sidecar_path.name},
+        )
+        for frame in missing_notes(sidecar)
+    ]
+
+
+def _run_notes(args: argparse.Namespace) -> int:
+    """Render the speaker-notes sidecar beside a built deck as Markdown."""
+    from .speaker_notes import notes_markdown, sidecar_path_for
+
+    root = _source_root(args)
+    state = load_target(root)
+    pdf = Path(args.pdf).resolve() if args.pdf else _find_pdf(_output_root(args, root) / "combined")
+    sidecar_path = sidecar_path_for(pdf) if pdf else None
+    if not sidecar_path or not sidecar_path.is_file():
+        message = "no speaker-notes sidecar found; build a slide deck first or pass its PDF"
+        payload = _failure("configuration_error", message, code="RK_NOTES_SIDECAR_MISSING")
+        _emit(payload, state, "notes", args.json, human=lambda: print(f"FAIL: {message}", file=sys.stderr))
+        return EXIT_CONFIG
+    sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    markdown = notes_markdown(sidecar)
+    if args.out:
+        Path(args.out).write_text(markdown, encoding="utf-8")
+    payload = diagnostic_envelope([], passed=True, sidecar=str(sidecar_path), notes=sidecar, markdown_path=args.out)
+
+    def human() -> None:
+        if args.out:
+            print(f"notes: wrote {args.out}")
+        else:
+            print(markdown, end="")
+    _emit(payload, state, "notes", args.json, human=human)
+    return EXIT_OK
 
 
 def _release_diagnostics(root: Path, config: dict[str, Any], profile: str | None, document: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1258,6 +1321,13 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("--visual-review", choices=VISUAL_REVIEW_STATES, help="'unavailable' when the host cannot view rendered pages")
     review.add_argument("--json", action="store_true")
     review.set_defaults(handler=_run_review)
+
+    notes = sub.add_parser("notes", help=COMMAND_CONTRACT["notes"]["summary"], description=COMMAND_CONTRACT["notes"]["summary"])
+    _add_publication_paths(notes)
+    notes.add_argument("pdf", nargs="?")
+    notes.add_argument("--out", help="write the Markdown here instead of printing it")
+    notes.add_argument("--json", action="store_true")
+    notes.set_defaults(handler=_run_notes)
 
     package = sub.add_parser("package", help=COMMAND_CONTRACT["package"]["summary"], description=COMMAND_CONTRACT["package"]["summary"])
     _add_publication_paths(package)

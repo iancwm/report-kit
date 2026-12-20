@@ -7,6 +7,12 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- Speaker notes: `\speakernote[answer=…,failure=…,command=…,handout=…]{text}`
+  in a frame draws nothing; the build writes `<slug>-notes.json` beside the
+  PDF (one entry per frame, overlay pages folded), and `reportkit notes`
+  prints it as Markdown. `presentation.require_notes: true` reports content
+  frames without a note as `RK_NOTES_MISSING` in the build and in
+  `reportkit check` (warning; error under release/final).
 - In-frame answers: `\begin{answer}…\end{answer}` inside
   `evidenceslide[role=question]` reveals the answer on the frame's second
   overlay page, with its space reserved. It satisfies the question–answer

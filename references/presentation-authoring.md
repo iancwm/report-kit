@@ -129,6 +129,24 @@ profiles:
 
 Give the handout profile its own `output.directory` so it does not replace the live PDF. With overlays, page count can exceed frame count; regression checks compare frame counts.
 
+## Speaker notes
+
+Put presenter notes in the frame they belong to. Nothing is drawn on the slide:
+
+```latex
+\begin{frame}
+\begin{evidenceslide}[role=question]{Which input changed?}
+\speakernote[answer={Run B}, failure={Students pick run A because it is listed first.}, command={python check.py}]{Pause for predictions before the reveal.}
+...
+\end{evidenceslide}
+\end{frame}
+```
+
+- The keys are `answer`, `failure`, `command` and `handout`; the mandatory argument is free text. One note per frame; a second replaces the first with the warning `PRESENTATION_NOTE_REPLACED`.
+- The build writes `<slug>-notes.json` beside the PDF: one entry per frame with its pages, title, role, surface and note. Overlay pages of one frame are one entry. The PDF is unchanged by notes.
+- `reportkit notes --source-root <project>` prints the notes as Markdown (`--out notes.md` writes a file).
+- `presentation.require_notes: true` reports each content frame without a note as `RK_NOTES_MISSING` in the build and in `reportkit check` (which reads the last build's sidecar): a warning, or an error under the `release` and `final` profiles. Title, divider, closing, metric and reference frames are exempt.
+
 ## Footer, draft status, and release
 
 The slide footline reads, left to right: the `\setreportkitfooter` text, an
@@ -207,6 +225,7 @@ This section is generated from source-adjacent and explicit virtual contract met
 | `carditem` | `O{} m m` | `variant` (options, optional=) — plain, surface, accent-rail, numbered, or emphasis; defaults to the parent grid variant.<br>`heading` (text, required) — Card heading.<br>`body` (text, required) — Dense evidence text. | Use inside cardgrid.<br>Only plain, surface, accent-rail, numbered, and emphasis are supported. | stable since 1.9.3 | <code>\carditem[accent-rail]{Heading}{Evidence}</code> |
 | `comparisoncolumn` | `m m` | `heading` (text, required) — Column heading.<br>`body` (text, required) — Column content. | Only valid inside a comparison environment. | stable since 1.9.3 | <code>\comparisoncolumn{Example}{Example}</code> |
 | `referenceitem` | `m` | `reference` (text, required) — One short source or reference entry. | Only valid inside referenceslide. | stable since 1.9.3 | <code>\referenceitem{Author (2026), Title.}</code> |
+| `speakernote` | `O{} +m` | `fields` (options, optional=) — Optional keys: answer={...} (the expected answer), failure={...} (the common wrong answer or failure mode), command={...} (what to run live), handout={...} (text for the handout copy).<br>`text` (text, required) — Free-text presenter notes for this frame. | Nothing is drawn on the slide: the PDF is unchanged. The fields go to &lt;slug&gt;-notes.json beside the PDF, one entry per frame.<br>A second \speakernote in the same frame replaces the first and emits the PRESENTATION_NOTE_REPLACED warning.<br>With presentation.require_notes: true, each content frame without a note is RK_NOTES_MISSING: a warning, or an error under the release and final profiles. | experimental since 1.11.0 | <code>\speakernote[answer={Run B}, failure={Students pick run A because it is first.}]{Pause for predictions before revealing the answer.}</code> |
 | `threepartcolumn` | `m m` | `heading` (text, required) — Column heading.<br>`body` (text, required) — Column content. | Only valid inside a threepart environment. | stable since 1.9.3 | <code>\threepartcolumn{Example}{Example}</code> |
 
 <!-- REPORTKIT-CONTRACT:END -->

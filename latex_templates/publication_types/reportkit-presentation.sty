@@ -130,6 +130,8 @@
 % paragraph to follow), so a composition's header adds \parskip back; the
 % frame-title template runs in its own box and passes 0pt.
 \newcommand{\rkpresentation@placeheader}[3][\parskip]{%
+  % Expanded now, so a plain frame records its title, not \insertframetitle.
+  \protected@xdef\rkpresentation@pagetitle{#2}%
   \par
   \setlength{\rkpresentation@headerorigin}{\dimexpr\RKTokPresentationHeaderTop-(1in+\voffset+\topmargin+\headheight+\headsep)+#1\relax}%
   \ifdim\rkpresentation@headerorigin<0pt\setlength{\rkpresentation@headerorigin}{0pt}\fi
@@ -350,6 +352,8 @@
 % </reportkit-contract>
 \NewDocumentEnvironment{referenceslide}{m O{}}{%
   \RKTokPresentationSurface{content}%
+  % Laid out as content, but exempt from speaker-note requirements.
+  \gdef\rkpresentation@pagesurface{reference}%
   \setcounter{rkpresentation@references}{0}%
   \def\rkpresentation@kicker{}%
   \rkpresentation@fitheader{#1}{}{warning}%
@@ -496,6 +500,7 @@
     \rkpresentation@setrolelabels{Claim}{Evidence}%
   \fi
   \rkpresentation@checkrole{#2}%
+  \xdef\rkpresentation@pagerole{\rkpresentation@evidencerole}%
   \def\rkpresentation@tmp{question}%
   \ifx\rkpresentation@evidencerole\rkpresentation@tmp
     \rkpresentation@inquestiontrue
@@ -974,6 +979,111 @@
     \renewcommand{\DocumentationTok}[1]{\textcolor{Muted}{#1}}%
   }{}%
   \lstdefinestyle{reportkit}{style=rkslides}%
+}
+
+% -----------------------------------------------------------------------------
+% Speaker notes sidecar
+% -----------------------------------------------------------------------------
+% \speakernote stores fields for the current frame; nothing reaches the page.
+% At each shipout one JSON line per page (frame number, title, role,
+% surface, note) goes to \jobname.rknotes.jsonl; the build folds overlay
+% pages into frames and writes <slug>-notes.json beside the PDF. The writes
+% are \immediate inside the shipout hook, so the page itself is unchanged.
+\newcommand{\rkpresentation@pagetitle}{}
+\newcommand{\rkpresentation@pagerole}{}
+\newcommand{\rkpresentation@pagesurface}{content}
+\newcommand{\rkpresentation@note@text}{}
+\newcommand{\rkpresentation@note@answer}{}
+\newcommand{\rkpresentation@note@failure}{}
+\newcommand{\rkpresentation@note@command}{}
+\newcommand{\rkpresentation@note@handout}{}
+\newif\ifrkpresentation@noteset
+\pgfkeys{
+  /reportkit/speakernote/.is family,
+  /reportkit/speakernote/.cd,
+  answer/.code={\gdef\rkpresentation@note@answer{#1}},
+  failure/.code={\gdef\rkpresentation@note@failure{#1}},
+  command/.code={\gdef\rkpresentation@note@command{#1}},
+  handout/.code={\gdef\rkpresentation@note@handout{#1}},
+}
+% <reportkit-contract>
+% {"kind":"command","description":"Speakernote","arguments":[{"name":"fields","type":"options","description":"Optional keys: answer={...} (the expected answer), failure={...} (the common wrong answer or failure mode), command={...} (what to run live), handout={...} (text for the handout copy)."},{"name":"text","type":"text","description":"Free-text presenter notes for this frame."}],"constraints":[{"code":"not_rendered","description":"Nothing is drawn on the slide: the PDF is unchanged. The fields go to <slug>-notes.json beside the PDF, one entry per frame."},{"code":"one_per_frame","description":"A second \\speakernote in the same frame replaces the first and emits the PRESENTATION_NOTE_REPLACED warning."},{"code":"required_by_profile","description":"With presentation.require_notes: true, each content frame without a note is RK_NOTES_MISSING: a warning, or an error under the release and final profiles."}],"example":"\\speakernote[answer={Run B}, failure={Students pick run A because it is first.}]{Pause for predictions before revealing the answer.}","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentCommand{\speakernote}{O{} +m}{%
+  \ifrkpresentation@noteset
+    \PackageWarning{reportkit-presentation}{PRESENTATION_NOTE_REPLACED: a second \string\speakernote\space on frame \the\c@framenumber\space replaces the first}%
+  \fi
+  \global\rkpresentation@notesettrue
+  \pgfkeys{/reportkit/speakernote/.cd,#1}%
+  \gdef\rkpresentation@note@text{#2}%
+  \ignorespaces
+}
+\newwrite\rkpresentation@notesout
+\newif\ifrkpresentation@notesopen
+\AtBeginDocument{%
+  \if@filesw
+    \immediate\openout\rkpresentation@notesout=\jobname.rknotes.jsonl\relax
+    \global\rkpresentation@notesopentrue
+  \fi
+  % Record each page's surface role; plain frames stay "content".
+  \let\rkpresentation@origsurface\RKTokPresentationSurface
+  \renewcommand{\RKTokPresentationSurface}[1]{\gdef\rkpresentation@pagesurface{#1}\rkpresentation@origsurface{#1}}%
+}
+\ExplSyntaxOn
+\str_new:N \l__rkpresentation_json_str
+% A JSON string literal from a macro's tokens (stringified, then escaped).
+\cs_new_protected:Npn \rkpresentation@jsonstring #1#2
+  {
+    \str_set:Nx \l__rkpresentation_json_str { \exp_args:No \tl_to_str:n {#2} }
+    \exp_args:NNxx \str_replace_all:Nnn \l__rkpresentation_json_str
+      { \c_backslash_str } { \c_backslash_str \c_backslash_str }
+    \exp_args:NNnx \str_replace_all:Nnn \l__rkpresentation_json_str
+      { " } { \c_backslash_str " }
+    \tl_set:Nx #1 { " \l__rkpresentation_json_str " }
+  }
+\cs_new_protected:Npn \rkpresentation@writenote
+  {
+    \rkpresentation@jsonstring \l_tmpa_tl \rkpresentation@pagetitle
+    \rkpresentation@jsonstring \l_tmpb_tl \rkpresentation@pagerole
+    \rkpresentation@jsonstring \g_tmpa_tl \rkpresentation@pagesurface
+    \tl_set:Nx \l_tmpa_str
+      {
+        \c_left_brace_str "page" : \int_use:N \c@page ,~
+        "frame" : \int_use:N \c@framenumber ,~
+        "title" : \l_tmpa_tl ,~ "role" : \l_tmpb_tl ,~ "surface" : \g_tmpa_tl ,~
+        "note" :~
+      }
+    \ifrkpresentation@noteset
+      \rkpresentation@jsonstring \l_tmpb_tl \rkpresentation@note@text
+      \tl_put_right:Nx \l_tmpa_str { \c_left_brace_str "text" : \l_tmpb_tl }
+      \clist_map_inline:nn { answer, failure, command, handout }
+        {
+          \tl_if_empty:cF { rkpresentation@note@##1 }
+            {
+              \exp_args:NNc \rkpresentation@jsonstring \l_tmpb_tl { rkpresentation@note@##1 }
+              \tl_put_right:Nx \l_tmpa_str { ,~ "##1" : \l_tmpb_tl }
+            }
+        }
+      \tl_put_right:Nx \l_tmpa_str { \c_right_brace_str }
+    \else
+      \tl_put_right:Nn \l_tmpa_str { null }
+    \fi
+    \tl_put_right:Nx \l_tmpa_str { \c_right_brace_str }
+    \iow_now:Nx \rkpresentation@notesout { \l_tmpa_str }
+  }
+\ExplSyntaxOff
+\AddToHook{shipout/before}{%
+  \ifrkpresentation@notesopen\rkpresentation@writenote\fi
+  % Fields stay set across a frame's overlay pages; a new frame starts clean.
+  \gdef\rkpresentation@pagetitle{}\gdef\rkpresentation@pagerole{}%
+  \gdef\rkpresentation@pagesurface{content}%
+}
+% A frame's note is cleared when the next frame begins.
+\AddToHook{env/frame/before}{%
+  \global\rkpresentation@notesetfalse
+  \gdef\rkpresentation@note@text{}\gdef\rkpresentation@note@answer{}%
+  \gdef\rkpresentation@note@failure{}\gdef\rkpresentation@note@command{}%
+  \gdef\rkpresentation@note@handout{}%
 }
 
 % -----------------------------------------------------------------------------

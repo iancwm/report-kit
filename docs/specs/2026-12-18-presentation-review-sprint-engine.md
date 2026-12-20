@@ -1,6 +1,6 @@
 # Sprint A (engine): presentation review follow-up
 
-**Status:** A1–A5 implemented (see Appendix B; the A2 Markdown filter is deferred); A6–A9 proposed
+**Status:** A1–A5 and A7 implemented (see Appendix B; the A2 Markdown filter is deferred); A6, A8 and A9 proposed
 **Date:** 2026-12-18
 **Repository:** `iancwm/report-kit` (this repository)
 **Companion:** Sprint B (content) in `iancwm/quant-finance-data-engineering-course`,
@@ -760,4 +760,65 @@ contract blocks adjacent, and appear in `primitive-contract.md`.
   profile: `reportkit build --profile handout` exits 0, the staged options
   file holds the handout option, and the PDF has 18 pages. This deck has
   no overlays.
+
+### A7 — speaker notes sidecar
+
+**Shipped:**
+
+- **`\speakernote[answer,failure,command,handout]{text}`**
+  (`reportkit-presentation.sty`) stores its fields in globals and draws
+  nothing.
+  - The fields are cleared at `env/frame/before`, so a note belongs to one
+    frame and survives that frame's overlay pages.
+  - A second note in a frame warns `PRESENTATION_NOTE_REPLACED`.
+- **Records:** at each shipout (`shipout/before`), an `\immediate` write
+  adds one JSON line per page to `\jobname.rknotes.jsonl`. Each line holds
+  page, frame number, title, evidence role, surface role and the note.
+  - Strings are escaped for JSON in expl3.
+  - Titles are captured in `\rkpresentation@placeheader` with
+    `\protected@xdef`, so plain frames record their real title.
+  - Surface roles come from wrapping `\RKTokPresentationSurface` at begin
+    document. `referenceslide` records `reference`, so it is exempt.
+- **`reportkit.speaker_notes`:** folds pages into frames, turns the TeX
+  strings into plain text, lists content frames without a note, and renders
+  Markdown.
+- **Build:** a new stage after inspection writes `<slug>-notes.json` beside
+  the PDF and records `speaker_notes` in the build report. With
+  `presentation.require_notes` it adds `RK_NOTES_MISSING`: a warning, or an
+  error that fails the build under `release`/`final`.
+- **CLI:**
+  - `reportkit notes [pdf] [--out FILE] [--json]` is in the command
+    contract, and the OpenAI tool bundle is regenerated.
+  - `reportkit check` reads the last build's sidecar for
+    `RK_NOTES_MISSING`. With no build it reports `RK_NOTES_UNCHECKED`
+    (info), and a bad `presentation` section gives
+    `RK_CONFIG_PRESENTATION`.
+
+**Deviations:**
+
+- **Notes are checked in the build as well as in `check`.** Frames exist
+  only after TeX runs, so `check` can judge only the last build's sidecar;
+  the build judges the deck it just made.
+- **Metric frames are exempt** along with title, divider, closing and
+  reference frames: they use a non-content surface role.
+- **No notes PDF** (the spec leaves it as a later item).
+
+**Verification:**
+
+- `tests/test_speaker_notes.py`: 8 tests, all passing. They cover:
+  - sidecar frames, fields and folded overlay pages;
+  - titles with quotes and commands;
+  - surfaces (title, reference);
+  - missing-note frames;
+  - a byte-identical PDF with and without notes, with dates pinned by
+    `SOURCE_DATE_EPOCH` and the path-derived trailer `/ID` normalised;
+  - the Markdown;
+  - the build stage writing the sidecar, warning on draft and failing on
+    release.
+- **End to end** on the scratch copy of course Week 1 with one note and
+  `require_notes` in the draft profile:
+  - the build passes, writes the sidecar, and reports 11 `RK_NOTES_MISSING`
+    warnings;
+  - `reportkit notes` prints the Markdown;
+  - `reportkit check` reports the same 11.
 
