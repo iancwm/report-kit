@@ -168,6 +168,27 @@ def test_a_line_wider_than_the_box_is_an_error(tmp_path: Path) -> None:
     assert "line 2 of slidecode 1 is 98 characters" in log.replace("\n", "")
 
 
+def test_a_tab_advances_to_the_next_stop_of_four(tmp_path: Path) -> None:
+    # "abc" then a tab is four columns, not seven: the width check expands
+    # tabs as listings sets them (tabsize=4).
+    code = "short = 1\nabc\t" + "a" * 90
+    rc, log, _ = _compile(tmp_path, _frame(code), passes=1)
+    assert rc != 0
+    assert "line 2 of slidecode 1 is 94 characters" in log.replace("\n", "")
+
+
+def test_a_tab_renders_at_the_stop_it_is_measured_to(tmp_path: Path) -> None:
+    import fitz
+
+    rc, log, pdf = _compile(tmp_path, _frame("ab\tTABBED\nabcdSPACED"), passes=1)
+    assert rc == 0, log[-3000:]
+    with fitz.open(pdf) as document:
+        words = {word[4]: word for word in document[0].get_text("words")}
+    char = (words["abcdSPACED"][2] - words["abcdSPACED"][0]) / 10
+    # TABBED starts at column 4, where abcdSPACED's S does.
+    assert abs(words["TABBED"][0] - (words["abcdSPACED"][0] + 4 * char)) < 0.5
+
+
 def test_a_block_below_the_body_area_is_an_error(tmp_path: Path) -> None:
     code = "\n".join(f"x{index} = {index}" for index in range(14))
     rc, log, _ = _compile(tmp_path, _frame(code, "command={run}"))

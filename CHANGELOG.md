@@ -274,6 +274,12 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- A `release.forbid_text` pattern that starts with `-` (such as
+  `--DRAFT`) reaches the PDF inspector as a value, not as an option, in
+  both the build and `reportkit inspect`.
+- Tabs in `slidecode` are set at stops of four, and the width check
+  counts them the same way. fancyvrb had written each tab as a fixed run
+  of eight spaces, so `abc<TAB>x` sat at column 11, not 4.
 - `reportkit check` with an invalid `publication.yaml` reports
   `RK_CONFIG_INVALID` again instead of crashing in the speaker-notes
   check.

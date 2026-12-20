@@ -1079,3 +1079,20 @@ fixed, each with a test):
 - Venture footlines with a logo lost the running title and status (A1).
   `\rk@footlineextra` now follows the logo.
 
+Second review pass:
+
+- Fixed: a `forbid_text` pattern that starts with `-` was parsed by
+  argparse as an option. Both the build and `reportkit inspect` now pass
+  `--forbid-text=<pattern>`.
+- Fixed: slidecode tabs. fancyvrb's capture wrote each tab as eight
+  spaces, while listings declared `tabsize=4`. The capture now writes the
+  tab itself; listings sets it to the next stop of four, and the width
+  scan counts to the same stop. A test checks that the rendered position
+  matches.
+- No change: the card-row positions are not stale after row heights are
+  equalised. Every combined build starts from a fresh aux, and the grid
+  bottom recorded on pass 2 matched pass 3 to the scaled point.
+- No change: `RK_SLIDE_TEXT_OUTSIDE` is an error in draft builds as well
+  as release builds. That is what AC8 specifies: text off the slide is a
+  defect at any stage.
+

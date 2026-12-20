@@ -889,7 +889,8 @@
 \ExplSyntaxOn
 \ior_new:N \g__rkpresentation_code_ior
 \str_const:Nx \c__rkpresentation_tab_str { \char_generate:nn { 9 } { 12 } }
-% Lines and the widest line (in characters, tabs expanded to 4) of the
+\cs_new_eq:NN \rkpresentation@tabchar \c__rkpresentation_tab_str
+% Lines and the widest line (in columns, tabs to the next stop of four) of the
 % captured file.
 \cs_new_protected:Npn \rkpresentation@codescan #1
   {
@@ -901,10 +902,17 @@
       {
         \advance \rkpresentation@codelines by 1 \scan_stop:
         \str_set:Nn \l_tmpa_str {##1}
-        \exp_args:NNV \str_replace_all:Nnn \l_tmpa_str \c__rkpresentation_tab_str { ~ ~ ~ ~ }
-        \int_compare:nNnT { \str_count:N \l_tmpa_str } > { \rkpresentation@codewidest }
+        % A tab advances to the next multiple of four (listings' tabsize=4).
+        \int_zero:N \l_tmpa_int
+        \str_map_inline:Nn \l_tmpa_str
           {
-            \rkpresentation@codewidest = \str_count:N \l_tmpa_str \scan_stop:
+            \str_if_eq:nVTF {####1} \c__rkpresentation_tab_str
+              { \int_add:Nn \l_tmpa_int { 4 - \int_mod:nn { \l_tmpa_int } { 4 } } }
+              { \int_incr:N \l_tmpa_int }
+          }
+        \int_compare:nNnT { \l_tmpa_int } > { \rkpresentation@codewidest }
+          {
+            \rkpresentation@codewidest = \l_tmpa_int \scan_stop:
             \rkpresentation@codewidestline = \rkpresentation@codelines
           }
       }
@@ -936,7 +944,10 @@
     \FV@UseKeyValues
     \FV@DefineWhiteSpace
     \def\FV@Space{\space}%
-    \FV@DefineTabOut
+    % Tabs are written as tabs (fancyvrb would write a fixed run of
+    % spaces): listings sets them to stops of four and the width scan below
+    % counts them the same way.
+    \let\FV@Tab\rkpresentation@tabchar
     \def\FV@ProcessLine{\immediate\write\rkpresentation@codeout}%
     \immediate\openout\rkpresentation@codeout\rkpresentation@codefile\relax
     \let\FV@FontScanPrep\relax

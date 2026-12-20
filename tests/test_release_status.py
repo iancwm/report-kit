@@ -131,14 +131,17 @@ def test_forbidden_text_blocks_only_at_error_severity(tmp_path: Path) -> None:
     assert inspect(pdf)["passed"] is True
 
 
-def test_inspect_cli_applies_the_profile_release_gate(tmp_path: Path) -> None:
+@pytest.mark.parametrize("pattern", ["DRAFT", "--DRAFT"])
+def test_inspect_cli_applies_the_profile_release_gate(tmp_path: Path, pattern: str) -> None:
+    # A pattern that starts with a dash must reach inspect_pdf as a value,
+    # not as an option.
     import json
     import sys
 
     pytest.importorskip("pymupdf", reason="requires PyMuPDF")
-    pdf = _pdf(tmp_path, ["DRAFT for human verification"])
+    pdf = _pdf(tmp_path, ["--DRAFT for human verification"])
     (tmp_path / "publication.yaml").write_text(
-        'publication:\n  title: "Deck"\nrelease:\n  forbid_text:\n    - "DRAFT"\n', encoding="utf-8")
+        f'publication:\n  title: "Deck"\nrelease:\n  forbid_text:\n    - "{pattern}"\n', encoding="utf-8")
     env = dict(os.environ, REPORTKIT_PDF_PYTHON=sys.executable)
     command = [sys.executable, str(REPO / "reportkit"), "inspect", str(pdf), "--source-root", str(tmp_path), "--json"]
     draft = subprocess.run(command, capture_output=True, text=True, env=env)

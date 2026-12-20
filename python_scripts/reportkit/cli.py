@@ -870,7 +870,7 @@ def _run_inspect(args: argparse.Namespace) -> int:
         release_gate = {"forbid_text": [], "severity": "info"}
     lint_args = ["--slide-lints", args.slide_lints, *(["--release"] if release else [])]
     for pattern in release_gate["forbid_text"]:
-        lint_args += ["--forbid-text", pattern]
+        lint_args.append(f"--forbid-text={pattern}")
     if release_gate["forbid_text"]:
         lint_args += ["--forbid-text-severity", release_gate["severity"]]
     configured_python = os.environ.get("REPORTKIT_PDF_PYTHON")
