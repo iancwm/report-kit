@@ -1,6 +1,6 @@
 # Sprint A (engine): presentation review follow-up
 
-**Status:** A1–A7 implemented (see Appendix B; the A2 Markdown filter is deferred); A8 and A9 proposed
+**Status:** A1–A8 implemented (see Appendix B; the A2 Markdown filter is deferred); A9 proposed
 **Date:** 2026-12-18
 **Repository:** `iancwm/report-kit` (this repository)
 **Companion:** Sprint B (content) in `iancwm/quant-finance-data-engineering-course`,
@@ -861,4 +861,104 @@ contract blocks adjacent, and appear in `primitive-contract.md`.
   - numbered ordinals not doubled;
   - the overflow warning.
 - The composition, density-fixture and venture suites pass.
+
+### A8 — render-QA lints and contact sheet
+
+**Shipped:**
+
+- `python_scripts/reportkit/slide_lint.py` holds the five lints from the
+  table above, built on PyMuPDF.
+  - `inspect_pdf.py` runs them when the build log's `REPORTKIT-SELECTED`
+    marker names the presentation type (`--slide-lints auto|on|off`).
+  - `--release` raises `RK_SLIDE_BOX_OVERLAP` to an error. The build
+    passes `--release` for strict profiles. `reportkit inspect` takes
+    `--slide-lints` and `--release`, and a strict `--profile` implies
+    `--release`.
+- **The theme logs its geometry.**
+  - At the start of the document, `REPORTKIT-PRESENTATION-LINT` records
+    the Beamer text margins, the body bottom and the three new tokens:
+    `LintSparseBottom` (55 mm), `LintSparseWords` (30) and
+    `LintMinTextSize` (8 pt).
+  - Each page logs `REPORTKIT-PRESENTATION-PAGE=page N; surface S`.
+  - The lints read these, and the A3 bar records, from the log. TeX's
+    79-column wrapping is undone first.
+- **Exclusions:**
+  - Text that starts below the body bottom is the footer.
+  - Only `content` surfaces are checked for sparseness.
+  - A bar counts as filling the bottom of the page.
+  - Open paths (arrows, rules) are not boxes.
+  - Drawings cut by a clip path, such as pgfplots hatch tiles, are
+    dropped.
+- `reportkit render --contact-sheet --scale 0.5` composes the selected
+  pages on one PDF page, renders it at `scale × dpi` to
+  `contact-sheet.png`, and records it in `pages.json`.
+
+**Deviations from §4 A8:**
+
+- **`RK_SLIDE_SMALL_TEXT` uses 8 pt, not 9 pt.**
+  - Captions (8.4–8.5 pt) and annotations (8 pt) are theme roles. Most of
+    them would fire at 9 pt.
+  - The 9 pt floor still applies to slide tables, where A2 enforces it
+    when TeX runs. The render lint catches type smaller than any theme
+    role: the review's 7 pt `\scriptsize` cells, small code and diagram
+    labels.
+  - Both values are tokens.
+- **The margin check measures letters and digits.**
+  - It runs from the first letter or digit of a span to the last, with
+    1 mm tolerance.
+  - microtype hangs a closing full stop into the margin on purpose. Large
+    type overshoots its advance box by a fraction of a millimetre: venture
+    titles start 0.4 mm left of the margin.
+  - The first version used the span box. It flagged two titles with no
+    Overfull box: Week 4 p. 10, and the venture example's p. 2. Both stop
+    with a hanging full stop.
+- **The bottom check uses the baseline.** It tests the baseline, not the
+  font box. A descender may reach into the bottom margin; a baseline
+  below the body bottom (plus 1 mm) is an error.
+- **Duplicate text counts only whole sentences**, split at sentence ends
+  and line breaks. Contained sentences count too. A line fragment ("What
+  changes when you") recurring inside a longer sentence is not reported.
+- **The Pandoc code-overflow log scan** deferred from A5 is still not
+  done. `RK_SLIDE_TEXT_OUTSIDE` catches the visible result: code past the
+  margin.
+
+**Verification:**
+
+- `tests/test_slide_lints.py`: 17 tests, all passing. They cover:
+  - a clean page, and one page per code;
+  - nested and touching boxes, which are not overlaps;
+  - hanging punctuation, which is not outside the margin;
+  - clipped pattern tiles;
+  - footer chrome;
+  - sparseness with a bar and on a divider;
+  - parsing a wrapped log;
+  - built decks in both themes, with log geometry and surfaces;
+  - no lints without a presentation marker;
+  - `--release` failing on an overlap;
+  - the contact-sheet size.
+- **The phase-2 course PDFs** (229 pages, executive, run without logs, so
+  default geometry):
+  - `RK_SLIDE_BOX_OVERLAP` fires only on Week 4 p. 4, the known overlap.
+  - `RK_SLIDE_TEXT_OUTSIDE` does not fire.
+  - `RK_SLIDE_DUPLICATE_TEXT` fires on Week 3 p. 5 ("Conceptual diagram;
+    not to scale." twice, as the review noted) and on Week 8 p. 2, where
+    the title is repeated in the dialogue.
+  - `RK_SLIDE_SMALL_TEXT` fires 4 times: 7 pt SQL on Week 3 p. 12, and
+    7.9 pt diagram labels.
+  - `RK_SLIDE_SPARSE` fires 119 times. These decks predate A3's bars, and
+    this is the review's sparse-slide finding.
+- **The venture example** builds and passes, with these warnings:
+  - `RK_SLIDE_SMALL_TEXT` on the matplotlib chart labels (4.3–5.6 pt) and
+    on the 4.8 pt word in the Lumiquay logo mark. The lint measures text
+    inside included graphics too, so a logo with live text is reported.
+    That is a known false positive, and the warning is the only
+    consequence.
+- **End to end:**
+  - `reportkit build` on a scratch copy of Week 1 passed with 6
+    `RK_SLIDE_SPARSE` warnings in `build-report.json`
+    (`pdf_inspection.slide_lints`).
+  - `reportkit inspect --profile release` reported `release: true`.
+  - `reportkit render --contact-sheet` wrote an 18-page sheet. The sheet
+    was viewed only to check that the rendering worked; it is not a
+    recorded visual review of the deck.
 

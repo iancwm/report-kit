@@ -7,6 +7,15 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- Render-QA lints for slide decks in `reportkit inspect` and every build:
+  `RK_SLIDE_TEXT_OUTSIDE` (error), `RK_SLIDE_BOX_OVERLAP` (warning; error
+  on `release`/`final`), `RK_SLIDE_SPARSE`, `RK_SLIDE_SMALL_TEXT`
+  (warnings) and `RK_SLIDE_DUPLICATE_TEXT` (info).
+  - The thresholds are theme tokens, and the theme logs them with its
+    margins.
+  - New flags: `inspect --slide-lints auto|on|off` and `--release`.
+- `reportkit render --contact-sheet --scale 0.5` writes one tiled
+  `contact-sheet.png` for the 50% zoom check.
 - Equal-height card rows: every card in a `cardgrid` row takes the height
   of the row's tallest card (settled on the second TeX pass), and a grid
   below the body area logs `PRESENTATION_CARDGRID_OVERFLOW`.

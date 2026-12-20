@@ -1289,6 +1289,9 @@ def _inspect_pdf_stage(
         for pattern in release_gate["forbid_text"]:
             inspection_command += ["--forbid-text", pattern]
         inspection_command += ["--forbid-text-severity", str(release_gate.get("severity", "info"))]
+    if release_gate and release_gate.get("severity") == "error":
+        # Strict (release) profiles: slide box overlaps become errors.
+        inspection_command.append("--release")
     try:
         inspection = run_limited(
             inspection_command, cwd=output, timeout=timeout, memory_limit_mb=memory_limit_mb,

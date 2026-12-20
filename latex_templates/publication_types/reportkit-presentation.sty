@@ -1095,6 +1095,13 @@
   % Record each page's surface role; plain frames stay "content".
   \let\rkpresentation@origsurface\RKTokPresentationSurface
   \renewcommand{\RKTokPresentationSurface}[1]{\gdef\rkpresentation@pagesurface{#1}\rkpresentation@origsurface{#1}}%
+  % Geometry and thresholds for the render-QA lints in reportkit inspect.
+  \typeout{REPORTKIT-PRESENTATION-LINT=margin-left \the\beamer@leftmargin;
+    margin-right \the\beamer@rightmargin;
+    body-bottom \the\dimexpr\RKTokPresentationBodyBottom\relax;
+    sparse-bottom \the\dimexpr\RKTokPresentationLintSparseBottom\relax;
+    sparse-words \RKTokPresentationLintSparseWords;
+    min-text \the\dimexpr\RKTokPresentationLintMinTextSize\relax}%
 }
 \ExplSyntaxOn
 \str_new:N \l__rkpresentation_json_str
@@ -1141,6 +1148,7 @@
 \ExplSyntaxOff
 \AddToHook{shipout/before}{%
   \ifrkpresentation@notesopen\rkpresentation@writenote\fi
+  \typeout{REPORTKIT-PRESENTATION-PAGE=page \the\c@page; surface \rkpresentation@pagesurface}%
   % Fields stay set across a frame's overlay pages; a new frame starts clean.
   \gdef\rkpresentation@pagetitle{}\gdef\rkpresentation@pagerole{}%
   \gdef\rkpresentation@pagesurface{content}%

@@ -424,7 +424,7 @@
       "type": "function"
     },
     {
-      "description": "Inspect PDF geometry, metadata, fonts, links, and bookmarks.",
+      "description": "Inspect PDF geometry, metadata, fonts, links, and bookmarks; slide decks also get render-QA lints.",
       "name": "reportkit_inspect",
       "parameters": {
         "additionalProperties": false,
@@ -439,6 +439,20 @@
           },
           "profile": {
             "description": "publication config profile (for example, release)",
+            "type": "string"
+          },
+          "release": {
+            "description": "release severity for slide lints (implied by a strict --profile)",
+            "type": "boolean"
+          },
+          "slide_lints": {
+            "default": "auto",
+            "description": "presentation render-QA lints (auto: when the build log names the presentation type)",
+            "enum": [
+              "auto",
+              "on",
+              "off"
+            ],
             "type": "string"
           },
           "source_root": {
@@ -457,6 +471,10 @@
       "parameters": {
         "additionalProperties": false,
         "properties": {
+          "contact_sheet": {
+            "description": "also tile the pages on contact-sheet.png (for the 50%% zoom check)",
+            "type": "boolean"
+          },
           "dpi": {
             "default": 150,
             "description": "dpi",
@@ -480,6 +498,11 @@
           },
           "profile": {
             "description": "publication config profile (for example, release)",
+            "type": "string"
+          },
+          "scale": {
+            "default": 0.5,
+            "description": "contact-sheet scale relative to --dpi (default 0.5)",
             "type": "string"
           },
           "source_root": {

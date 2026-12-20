@@ -11,6 +11,7 @@ import os
 import shutil
 import sys
 import tempfile
+from typing import Any
 
 try:
     from _bootstrap import ensure_reportkit_importable
@@ -90,12 +91,51 @@ def _replace_output(temp_dir: Path, out_dir: Path) -> None:
                 backup.unlink(missing_ok=True)
 
 
-def render(pdf: Path, out_dir: Path, *, dpi: int = 150, pages: str | None = None) -> dict:
-    """Render selected PDF pages into ``out_dir`` and return its JSON manifest."""
+CONTACT_SHEET_COLUMNS = 4
+CONTACT_SHEET_GUTTER = 12.0  # pt, at full size
+
+
+def _contact_sheet(doc: Any, selected: list[int], destination: Path, *, dpi: int, scale: float) -> None:
+    """Tile the selected pages on one sheet rendered at ``scale`` of ``dpi``.
+
+    The sheet is an aid for the "read it at 50% zoom" check, not a recorded
+    visual review.
+    """
+    first = doc[selected[0] - 1].rect
+    columns = min(CONTACT_SHEET_COLUMNS, len(selected))
+    rows = -(-len(selected) // columns)
+    gutter = CONTACT_SHEET_GUTTER
+    sheet = fitz.open()
+    page = sheet.new_page(width=columns * first.width + (columns + 1) * gutter,
+                          height=rows * first.height + (rows + 1) * gutter)
+    page.draw_rect(page.rect, color=None, fill=(0.93, 0.93, 0.93))
+    for index, number in enumerate(selected):
+        row, column = divmod(index, columns)
+        x0 = gutter + column * (first.width + gutter)
+        y0 = gutter + row * (first.height + gutter)
+        tile = fitz.Rect(x0, y0, x0 + first.width, y0 + first.height)
+        page.show_pdf_page(tile, doc, number - 1)
+        page.draw_rect(tile, color=(0.6, 0.6, 0.6), width=0.5)
+    zoom = dpi * scale / 72.0
+    page.get_pixmap(matrix=fitz.Matrix(zoom, zoom), alpha=False).save(destination)
+    sheet.close()
+
+
+def render(
+    pdf: Path, out_dir: Path, *, dpi: int = 150, pages: str | None = None,
+    contact_sheet: bool = False, scale: float = 0.5,
+) -> dict:
+    """Render selected PDF pages into ``out_dir`` and return its JSON manifest.
+
+    With ``contact_sheet`` the selected pages are also tiled on
+    ``contact-sheet.png`` at ``scale`` of the page resolution.
+    """
     if fitz is None:
         raise ModuleNotFoundError("PyMuPDF is not installed")
     if dpi <= 0:
         raise ValueError("--dpi must be positive")
+    if not 0 < scale <= 1:
+        raise ValueError("--scale must be greater than 0 and at most 1")
     out_dir.parent.mkdir(parents=True, exist_ok=True)
     temp_dir = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}.", dir=out_dir.parent))
     try:
@@ -115,6 +155,8 @@ def render(pdf: Path, out_dir: Path, *, dpi: int = 150, pages: str | None = None
                 filename = f"page-{number:02d}.png"
                 doc[number - 1].get_pixmap(matrix=matrix, alpha=False).save(temp_dir / filename)
                 files.append(filename)
+            if contact_sheet:
+                _contact_sheet(doc, selected, temp_dir / "contact-sheet.png", dpi=dpi, scale=scale)
         finally:
             doc.close()
         links = "\n".join(
@@ -137,6 +179,9 @@ def render(pdf: Path, out_dir: Path, *, dpi: int = 150, pages: str | None = None
             "rendered_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "toolchain_fingerprint": toolchain_context(REPO_ROOT)["fingerprint"],
         }
+        if contact_sheet:
+            manifest["contact_sheet"] = "contact-sheet.png"
+            manifest["contact_sheet_scale"] = scale
         (temp_dir / "pages.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         _replace_output(temp_dir, out_dir)
     except BaseException:
@@ -151,6 +196,8 @@ def main() -> int:
     parser.add_argument("out_dir", type=Path)
     parser.add_argument("--dpi", type=int, default=150)
     parser.add_argument("--pages", help="page selection, e.g. '1,3,5-7' (default: every page)")
+    parser.add_argument("--contact-sheet", action="store_true", help="also tile the pages on contact-sheet.png")
+    parser.add_argument("--scale", type=float, default=0.5, help="contact-sheet scale relative to --dpi (default 0.5)")
     parser.add_argument("--manifest", type=Path, help="also write the manifest to this path")
     parser.add_argument("--json", dest="json_path", type=Path, help="write a diagnostic envelope to this path")
     args = parser.parse_args()
@@ -167,7 +214,7 @@ def main() -> int:
         return EXIT_CONFIG
 
     try:
-        manifest = render(args.pdf, args.out_dir, dpi=args.dpi, pages=args.pages)
+        manifest = render(args.pdf, args.out_dir, dpi=args.dpi, pages=args.pages, contact_sheet=args.contact_sheet, scale=args.scale)
     except ModuleNotFoundError as exc:
         message = f"PDF rendering requires PyMuPDF: {exc}"
         write_json(diagnostic_envelope([make_diagnostic("environment_error", message, code="RK_PYMUPDF_MISSING")], passed=False))
@@ -189,6 +236,8 @@ def main() -> int:
         args.manifest.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     write_json(diagnostic_envelope([], passed=True, out_dir=str(args.out_dir), **manifest))
     print(f"PASS: rendered {len(manifest['files'])} of {manifest['page_count']} page(s) to {args.out_dir} (dpi={args.dpi})")
+    if args.contact_sheet:
+        print(f"contact sheet: {args.out_dir / 'contact-sheet.png'} (scale {args.scale:g}); an aid, not a recorded visual review")
     return EXIT_OK
 
 

@@ -90,6 +90,13 @@
 \renewcommand{\RKTokPresentationCodeColor}{Ink}
 \renewcommand{\RKTokPresentationCodeRailWidth}{2pt}
 \renewcommand{\RKTokPresentationCodePaddingY}{2mm}
+% Render-QA lint thresholds (reportkit inspect): a content page is sparse
+% when its lowest content ends above LintSparseBottom with no bar, or it
+% holds fewer than LintSparseWords words and no visual; body text below
+% LintMinTextSize (captions and annotations sit at 8-8.5 pt) is flagged.
+\renewcommand{\RKTokPresentationLintSparseBottom}{55mm}
+\renewcommand{\RKTokPresentationLintSparseWords}{30}
+\renewcommand{\RKTokPresentationLintMinTextSize}{8pt}
 \renewcommand{\RKTokPresentationBodyFont}{\fontsize{11.5pt}{15pt}\selectfont}
 \renewcommand{\RKTokPresentationCaptionFont}{\fontsize{8.5pt}{10.5pt}\selectfont}
 \renewcommand{\RKTokPresentationHeroValueFont}{\fontsize{54pt}{58pt}\selectfont}

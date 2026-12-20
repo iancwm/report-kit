@@ -38,6 +38,10 @@ remains supported. Set `REPORTKIT_PDF_PYTHON` to override the consumer
 project's default `<output-root>/.venv/bin/python` for page rendering and PDF
 inspection.
 
+For slide decks, `inspect` also runs the render-QA lints (`RK_SLIDE_*`; see
+`references/presentation-authoring.md`). `render --contact-sheet` adds one
+tiled half-size sheet of the pages.
+
 `render` is the standalone authoring-feedback loop for an existing build PDF. It
 can select individual pages or ranges, controls rasterization DPI, writes the
 selected PNGs atomically, and emits a `pages.json` manifest containing the page

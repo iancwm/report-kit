@@ -26,6 +26,7 @@ from .config import (
     resolve_theme,
     resolve_validation,
     theme_font_policy_conflict,
+    STRICT_PROFILES,
 )
 from .bibliography import bibliography_diagnostics
 from .composition_audit import audit_source, find_brief
@@ -853,6 +854,8 @@ def _run_inspect(args: argparse.Namespace) -> int:
     intent_diagnostics = _intent_diagnostics(pdf, state)
     intent_blocking = [item for item in intent_diagnostics if item["severity"] == "error"]
     inspector = PIPELINE_ROOT / "scripts" / "inspect_pdf.py"
+    release = bool(args.release) or (args.profile or "draft").casefold() in STRICT_PROFILES
+    lint_args = ["--slide-lints", args.slide_lints, *(["--release"] if release else [])]
     configured_python = os.environ.get("REPORTKIT_PDF_PYTHON")
     candidate = Path(configured_python).expanduser() if configured_python else _output_root(args, source_root) / ".venv" / "bin" / "python"
     if not candidate.is_absolute():
@@ -862,7 +865,7 @@ def _run_inspect(args: argparse.Namespace) -> int:
         if args.json:
             with tempfile.TemporaryDirectory(prefix="reportkit-inspect-") as temp_dir:
                 json_path = Path(temp_dir) / "inspection.json"
-                proc = subprocess.run([str(candidate), str(inspector), str(pdf), "--json", str(json_path)], capture_output=True, text=True)
+                proc = subprocess.run([str(candidate), str(inspector), str(pdf), *lint_args, "--json", str(json_path)], capture_output=True, text=True)
                 inspector_exit = proc.returncode
                 if proc.returncode and proc.stderr:
                     print(proc.stderr, end="", file=sys.stderr)
@@ -873,7 +876,7 @@ def _run_inspect(args: argparse.Namespace) -> int:
             outcome: dict[str, Any] = {"passed": False, "diagnostics": intent_diagnostics}
 
             def run_inspector() -> None:
-                outcome["returncode"] = subprocess.run([str(candidate), str(inspector), str(pdf)]).returncode
+                outcome["returncode"] = subprocess.run([str(candidate), str(inspector), str(pdf), *lint_args]).returncode
                 _print_failures(intent_blocking)
                 if intent_blocking and outcome["returncode"] == EXIT_OK:
                     outcome["returncode"] = EXIT_VALIDATION
@@ -883,7 +886,7 @@ def _run_inspect(args: argparse.Namespace) -> int:
     else:
         try:
             from publication_pipeline.scripts.inspect_pdf import inspect as inspect_pdf
-            result = inspect_pdf(pdf)
+            result = inspect_pdf(pdf, slide_lints={"auto": None, "on": True, "off": False}[args.slide_lints], release=release)
         except ModuleNotFoundError as exc:
             message = f"PDF inspection requires PyMuPDF; run publication_pipeline/scripts/setup.sh or set REPORTKIT_PDF_PYTHON ({exc})"
             payload = _failure("environment_error", message, code="RK_PYMUPDF_MISSING")
@@ -896,16 +899,32 @@ def _run_inspect(args: argparse.Namespace) -> int:
             result["passed"] = False
 
     def human() -> None:
+        for item in result.get("diagnostics", []):
+            if str(item.get("code", "")).startswith("RK_SLIDE_") and item.get("severity") != "error":
+                print(f"{item['severity'].upper()}: {item['code']}: {item['message']}")
         if result["passed"]:
             print(f"PASS: PDF inspection ({result['page_count']} pages, {result['link_count']} links)")
         else:
             if "outside_media_box" in result:
                 print(f"FAIL: {len(result['outside_media_box'])} glyph boxes fall outside the media box", file=sys.stderr)
+            for item in result.get("diagnostics", []):
+                if str(item.get("code", "")).startswith("RK_SLIDE_") and item.get("severity") == "error":
+                    print(f"FAIL: {item['code']}: {item['message']}", file=sys.stderr)
             _print_failures(intent_blocking)
     _emit(result, state, "inspect", args.json, human=human)
     if result["passed"]:
         return EXIT_OK
     return EXIT_ENVIRONMENT if inspector_exit == EXIT_ENVIRONMENT else EXIT_VALIDATION
+
+
+def _contact_scale(value: str) -> float:
+    try:
+        scale = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid scale: {value!r}") from None
+    if not 0 < scale <= 1:
+        raise argparse.ArgumentTypeError("scale must be greater than 0 and at most 1")
+    return scale
 
 
 def _run_render(args: argparse.Namespace) -> int:
@@ -928,6 +947,8 @@ def _run_render(args: argparse.Namespace) -> int:
         command = [str(candidate), str(renderer), str(pdf), str(out_dir), "--dpi", str(args.dpi)]
         if args.pages is not None:
             command += ["--pages", args.pages]
+        if args.contact_sheet:
+            command += ["--contact-sheet", "--scale", str(args.scale)]
         if args.json:
             with tempfile.TemporaryDirectory(prefix="reportkit-render-") as temp_dir:
                 json_path = Path(temp_dir) / "render.json"
@@ -955,7 +976,7 @@ def _run_render(args: argparse.Namespace) -> int:
     else:
         try:
             from publication_pipeline.scripts.render_pdf_pages import render as render_pages
-            manifest = render_pages(pdf, out_dir, dpi=args.dpi, pages=args.pages)
+            manifest = render_pages(pdf, out_dir, dpi=args.dpi, pages=args.pages, contact_sheet=args.contact_sheet, scale=args.scale)
             result = diagnostic_envelope([], passed=True, out_dir=str(out_dir), **manifest)
         except ModuleNotFoundError as exc:
             message = f"PDF rendering requires PyMuPDF; run publication_pipeline/scripts/setup.sh or set REPORTKIT_PDF_PYTHON ({exc})"
@@ -971,6 +992,8 @@ def _run_render(args: argparse.Namespace) -> int:
     def human() -> None:
         if result["passed"]:
             print(f"PASS: rendered {len(result['files'])} of {result['page_count']} page(s) to {out_dir} (dpi={args.dpi})")
+            if result.get("contact_sheet"):
+                print(f"contact sheet: {out_dir / result['contact_sheet']} (scale {args.scale:g}); an aid, not a recorded visual review")
     _emit(result, state, "render", args.json, human=human)
     if result["passed"]:
         return EXIT_OK
@@ -1304,6 +1327,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_publication_paths(inspect)
     inspect.add_argument("pdf", nargs="?")
     inspect.add_argument("--json", action="store_true")
+    inspect.add_argument("--slide-lints", choices=("auto", "on", "off"), default="auto",
+                         help="presentation render-QA lints (auto: when the build log names the presentation type)")
+    inspect.add_argument("--release", action="store_true",
+                         help="release severity for slide lints (implied by a strict --profile)")
     inspect.set_defaults(handler=_run_inspect)
 
     render = sub.add_parser("render", help=COMMAND_CONTRACT["render"]["summary"], description=COMMAND_CONTRACT["render"]["summary"])
@@ -1312,6 +1339,8 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("--out", help="page-image output directory (default: <output-root>/render)")
     render.add_argument("--pages", help="page selection, e.g. '1,3,5-7' (default: every page)")
     render.add_argument("--dpi", type=_positive_int, default=150)
+    render.add_argument("--contact-sheet", action="store_true", help="also tile the pages on contact-sheet.png (for the 50%% zoom check)")
+    render.add_argument("--scale", type=_contact_scale, default=0.5, help="contact-sheet scale relative to --dpi (default 0.5)")
     render.add_argument("--json", action="store_true")
     render.set_defaults(handler=_run_render)
 
