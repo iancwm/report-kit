@@ -699,6 +699,240 @@
 }
 
 % -----------------------------------------------------------------------------
+% Code surface
+% -----------------------------------------------------------------------------
+% One code treatment for slides: a white box across the measure with a
+% hairline frame and a Muted left rail (visibly unlike a Surface card), mono
+% at the theme's code size, keywords in Accent. Code never wraps and never
+% shrinks: a line too wide for the box, or a block too tall for the frame,
+% is an error. slidecode is verbatim, so its frame needs [fragile].
+\RequirePackage{listings}
+\RequirePackage[most]{tcolorbox}
+\tcbset{
+  rk/slides/code/.style={
+    enhanced, breakable=false, width=\linewidth,
+    colback=white, colframe=Hairline, boxrule=\RKTokPresentationCardRuleWidth,
+    arc=0pt, outer arc=0pt,
+    left=\RKTokPresentationCardPadding, right=\RKTokPresentationCardPadding,
+    top=\RKTokPresentationCodePaddingY, bottom=\RKTokPresentationCodePaddingY,
+    borderline west={\RKTokPresentationCodeRailWidth}{0pt}{Muted},
+    before skip=0pt, after skip=0pt,
+  },
+}
+% Libertinus Mono has no bold or italic: emphasis is colour only.
+\lstdefinestyle{rkslides}{%
+  basicstyle=\ttfamily\RKTokPresentationCodeFont\color{Ink},
+  keywordstyle=\color{Accent},
+  commentstyle=\color{Muted},
+  stringstyle=\color{Ink},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=false,
+  tabsize=4,
+  frame=none,
+  xleftmargin=0pt, xrightmargin=0pt, aboveskip=0pt, belowskip=0pt,
+}
+% Inline code in running text and TikZ nodes.
+% <reportkit-contract>
+% {"kind":"command","description":"RKCode","arguments":[{"name":"code","type":"text","description":"A path, identifier, command or SQL keyword set inline in monospace."}],"constraints":[{"code":"inline_only","description":"Monospace in the theme's code colour at the surrounding size; for multi-line code use slidecode."}],"example":"Run \\RKCode{make check} before the build.","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentCommand{\RKCode}{m}{{\ttfamily\color{\RKTokPresentationCodeColor}#1}}
+\newcommand{\rkpresentation@codecommand}{}
+\newcommand{\rkpresentation@codeoutput}{}
+\newcommand{\rkpresentation@codelanguage}{}
+\newcommand{\rkpresentation@codecaption}{}
+\newcommand{\rkpresentation@codesource}{}
+\pgfkeys{
+  /reportkit/slidecode/.is family,
+  /reportkit/slidecode/.cd,
+  language/.store in=\rkpresentation@codelanguage,
+  command/.store in=\rkpresentation@codecommand,
+  output/.store in=\rkpresentation@codeoutput,
+  caption/.store in=\rkpresentation@codecaption,
+  source/.store in=\rkpresentation@codesource,
+}
+\newwrite\rkpresentation@codeout
+\newcounter{rkpresentation@slidecodes}
+\newcount\rkpresentation@codelines
+\newcount\rkpresentation@codewidest
+\newcount\rkpresentation@codewidestline
+\newcount\rkpresentation@codefit
+\newlength{\rkpresentation@codeinner}
+\newlength{\rkpresentation@codechar}
+\newlength{\rkpresentation@codetotal}
+\newsavebox{\rkpresentation@codebox}
+\newcommand{\rkpresentation@codeerror}[2]{%
+  \PackageError{reportkit-presentation}{PRESENTATION_CODE_#1: #2}%
+    {See references/presentation-authoring.md, Code on slides.}%
+}
+\ExplSyntaxOn
+\ior_new:N \g__rkpresentation_code_ior
+\str_const:Nx \c__rkpresentation_tab_str { \char_generate:nn { 9 } { 12 } }
+% Lines and the widest line (in characters, tabs expanded to 4) of the
+% captured file.
+\cs_new_protected:Npn \rkpresentation@codescan #1
+  {
+    \rkpresentation@codelines = 0 \scan_stop:
+    \rkpresentation@codewidest = 0 \scan_stop:
+    \rkpresentation@codewidestline = 0 \scan_stop:
+    \ior_open:Nn \g__rkpresentation_code_ior {#1}
+    \ior_str_map_inline:Nn \g__rkpresentation_code_ior
+      {
+        \advance \rkpresentation@codelines by 1 \scan_stop:
+        \str_set:Nn \l_tmpa_str {##1}
+        \exp_args:NNV \str_replace_all:Nnn \l_tmpa_str \c__rkpresentation_tab_str { ~ ~ ~ ~ }
+        \int_compare:nNnT { \str_count:N \l_tmpa_str } > { \rkpresentation@codewidest }
+          {
+            \rkpresentation@codewidest = \str_count:N \l_tmpa_str \scan_stop:
+            \rkpresentation@codewidestline = \rkpresentation@codelines
+          }
+      }
+    \ior_close:N \g__rkpresentation_code_ior
+  }
+\ExplSyntaxOff
+% <reportkit-contract>
+% {"kind":"composition","description":"Slidecode: a verbatim code block on the slide code surface. \\begin{slidecode}[options] takes optional keys: language={Python|SQL|bash|...} (listings language; keywords in Accent), command={...} (a 'Run:' line above the code), output={...} (an 'Expected:' line below it), caption={...}, source={...} (the run-in 'Listing N.' caption line). The options are read by the environment itself (with the line end active), so a block without options still starts on the next line.","arguments":[],"constraints":[{"code":"fragile_frame","description":"The body is verbatim: the enclosing frame needs [fragile]."},{"code":"no_wrap_no_shrink","description":"Code is set at the theme's code font and never wrapped or scaled. A line wider than the box emits PRESENTATION_CODE_OVERFLOW naming the line and the characters that fit; a block whose bottom falls below the body area emits PRESENTATION_CODE_OVERFLOW on the second TeX pass."},{"code":"short_blocks","description":"More than eight lines emits the PRESENTATION_CODE_TOO_LONG warning: show the lines that matter and leave the rest to the handout."}],"example":"\\begin{frame}[fragile]\n\\begin{evidenceslide}{The check fails on the edited close}\n\\begin{slidecode}[language=Python,command={python check.py},output={exit 1}]\nassert closes == expected\n\\end{slidecode}\n\\end{evidenceslide}\n\\end{frame}","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentEnvironment{slidecode}{}{%
+  % The options are read here, not by xparse: with the line end active, a
+  % missing [ is seen as the end of the \begin line rather than letting the
+  % look-ahead read the first code line (as fancyvrb does for Verbatim).
+  \begingroup\catcode`\^^M=\active
+  \@ifnextchar[{\endgroup\rkpresentation@codebegin}{\endgroup\rkpresentation@codebegin[]}%
+}{\rkpresentation@codeend}
+\def\rkpresentation@codebegin[#1]{%
+  \pgfkeys{/reportkit/slidecode/.cd,language={},command={},output={},caption={},source={},#1}%
+  \stepcounter{rkpresentation@slidecodes}%
+  \edef\rkpresentation@codefile{\jobname-slidecode-\arabic{rkpresentation@slidecodes}.tmp}%
+  % Capture the body verbatim with fancyvrb's scanner (as codeblock's
+  % keep=auto path does): \@currenvir is slidecode, so the scan ends at the
+  % caller's \end{slidecode}.
+  \par
+  \@bsphack
+  \begingroup
+    \let\FV@EnvironName\relax
+    \def\FV@KeyValues{}%
+    \FV@UseKeyValues
+    \FV@DefineWhiteSpace
+    \def\FV@Space{\space}%
+    \FV@DefineTabOut
+    \def\FV@ProcessLine{\immediate\write\rkpresentation@codeout}%
+    \immediate\openout\rkpresentation@codeout\rkpresentation@codefile\relax
+    \let\FV@FontScanPrep\relax
+    \let\@noligs\relax
+    \FV@Scan
+}
+\newcommand{\rkpresentation@codeend}{%
+    \immediate\closeout\rkpresentation@codeout
+  \endgroup\@esphack
+  \rkpresentation@codescan{\rkpresentation@codefile}%
+  \ifnum\rkpresentation@codelines>8
+    \PackageWarning{reportkit-presentation}{PRESENTATION_CODE_TOO_LONG: slidecode \arabic{rkpresentation@slidecodes} has \the\rkpresentation@codelines\space lines; a slide shows eight at most. Keep the lines that matter and put the rest in the handout}%
+  \fi
+  % Width: mono, so the widest line is characters times one advance; the box's
+  % text width is the measure less padding and frame rules (the rail is
+  % drawn over the left rule, not beside it).
+  \setlength{\rkpresentation@codeinner}{\dimexpr\linewidth-\RKTokPresentationCardPadding-\RKTokPresentationCardPadding-\RKTokPresentationCardRuleWidth-\RKTokPresentationCardRuleWidth\relax}%
+  \settowidth{\rkpresentation@codechar}{\ttfamily\RKTokPresentationCodeFont M}%
+  \ifdim\dimexpr\rkpresentation@codewidest\rkpresentation@codechar\relax>\rkpresentation@codeinner
+    \rkpresentation@codefit=\numexpr\rkpresentation@codeinner/\rkpresentation@codechar\relax
+    \ifdim\dimexpr\rkpresentation@codefit\rkpresentation@codechar\relax>\rkpresentation@codeinner
+      \advance\rkpresentation@codefit\m@ne
+    \fi
+    \rkpresentation@codeerror{OVERFLOW}{line \the\rkpresentation@codewidestline\space of
+      slidecode \arabic{rkpresentation@slidecodes} is \the\rkpresentation@codewidest\space
+      characters; the box holds \the\rkpresentation@codefit. Shorten or split the line:
+      code on slides is never wrapped or scaled}%
+  \fi
+  \sbox{\rkpresentation@codebox}{%
+    \begin{tcolorbox}[rk/slides/code]%
+      \ifx\rkpresentation@codecommand\@empty\else
+        {\sffamily\RKTokPresentationAnnotationFont\bfseries\color{Muted}Run:}~%
+        {\ttfamily\RKTokPresentationCodeFont\color{Ink}\rkpresentation@codecommand}\par
+        \vskip 1mm{\color{Hairline}\hrule height\RKTokPresentationRuleWidth}\vskip 1mm
+      \fi
+      \edef\rkpresentation@tmp{\noexpand\lstinputlisting[style=rkslides%
+        \ifx\rkpresentation@codelanguage\@empty\else,language=\rkpresentation@codelanguage\fi]%
+        {\rkpresentation@codefile}}%
+      \rkpresentation@tmp
+      \ifx\rkpresentation@codeoutput\@empty\else
+        \par\vskip 1mm{\color{Hairline}\hrule height\RKTokPresentationRuleWidth}\vskip 1mm
+        {\sffamily\RKTokPresentationAnnotationFont\bfseries\color{Muted}Expected:}~%
+        {\ttfamily\RKTokPresentationCodeFont\color{Ink}\rkpresentation@codeoutput}\par
+      \fi
+    \end{tcolorbox}%
+  }%
+  \global\rkpresentation@codetotal=\dimexpr\ht\rkpresentation@codebox+\dp\rkpresentation@codebox\relax
+  \noindent\usebox{\rkpresentation@codebox}\par
+  \begingroup
+    \def\rk@slides@captioncounter{rkpresentation@listing}%
+    \def\rk@slides@captionname{Listing}%
+    \ifx\rkpresentation@codecaption\@empty\else
+      \vskip 1mm
+      \expandafter\RKDiagramCaption\expandafter{\rkpresentation@codecaption}%
+    \fi
+    \ifx\rkpresentation@codesource\@empty\else
+      \expandafter\RKDiagramSource\expandafter{\rkpresentation@codesource}%
+    \fi
+    \RKDiagramCaptionEnd
+  \endgroup
+  \rkpresentation@codemark
+}
+\newcounter{rkpresentation@listing}
+% Second-pass height check, as for slidetable: {y}{lines}{block height}.
+\newcommand{\rkpresentation@codebottom}[4]{%
+  \expandafter\gdef\csname rkpresentation@codepos@#1\endcsname{{#2}{#3}{#4}}%
+}
+\AtBeginDocument{\immediate\write\@auxout{\string\providecommand\string\rkpresentation@codebottom[4]{}}}
+\newcommand{\rkpresentation@codecheck}[3]{%
+  \ifnum#2=\rkpresentation@codelines
+    \ifdim#3sp=\rkpresentation@codetotal
+      \ifdim#1sp<\dimexpr\paperheight-\RKTokPresentationBodyBottom\relax
+        \rkpresentation@codeerror{OVERFLOW}{slidecode \arabic{rkpresentation@slidecodes}
+          ends \rkpresentation@mm{\paperheight-\RKTokPresentationBodyBottom-#1sp}\space mm
+          below the body area (\the\rkpresentation@codelines\space lines). Cut lines,
+          drop the command or output line, or give the code a frame of its own}%
+      \fi
+    \fi
+  \fi
+}
+\newcommand{\rkpresentation@codemark}{%
+  \edef\rkpresentation@codeid{\arabic{rkpresentation@slidecodes}}%
+  \ifcsname rkpresentation@codepos@\rkpresentation@codeid\endcsname
+    \expandafter\expandafter\expandafter\rkpresentation@codecheck
+      \csname rkpresentation@codepos@\rkpresentation@codeid\endcsname
+  \fi
+  \if@filesw
+    \savepos
+    \edef\rkpresentation@tmp{%
+      \write\@auxout{\string\rkpresentation@codebottom
+        {\rkpresentation@codeid}{\noexpand\the\noexpand\lastypos}%
+        {\the\rkpresentation@codelines}{\number\rkpresentation@codetotal}}}%
+    \rkpresentation@tmp
+  \fi
+}
+% Pandoc's highlighted code (Markdown decks) and the TeX codeblock primitive
+% take the same surface, font and palette. reportkit-pandoc is loaded after
+% the publication type, hence \AtBeginDocument (whose hook code takes a
+% single # for the redefined macros' parameters).
+\AtBeginDocument{%
+  \@ifpackageloaded{reportkit-pandoc}{%
+    \RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontfamily=tt,formatcom=\RKTokPresentationCodeFont\color{Ink}}%
+    \renewenvironment{Shaded}{\par\begin{tcolorbox}[rk/slides/code]}{\end{tcolorbox}\par}%
+    \renewcommand{\KeywordTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\ControlFlowTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\ImportTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\DecValTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\FloatTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\BaseNTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\CommentTok}[1]{\textcolor{Muted}{#1}}%
+    \renewcommand{\DocumentationTok}[1]{\textcolor{Muted}{#1}}%
+  }{}%
+  \lstdefinestyle{reportkit}{style=rkslides}%
+}
+
+% -----------------------------------------------------------------------------
 % Slide tables
 % -----------------------------------------------------------------------------
 % One theme-owned table treatment for slides: the first row is a header on an

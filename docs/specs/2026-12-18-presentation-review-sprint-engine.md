@@ -1,6 +1,6 @@
 # Sprint A (engine): presentation review follow-up
 
-**Status:** A1–A3 implemented (see Appendix B; the A2 Markdown filter is deferred); A4–A9 proposed
+**Status:** A1–A3 and A5 implemented (see Appendix B; the A2 Markdown filter is deferred); A4 and A6–A9 proposed
 **Date:** 2026-12-18
 **Repository:** `iancwm/report-kit` (this repository)
 **Companion:** Sprint B (content) in `iancwm/quant-finance-data-engineering-course`,
@@ -644,4 +644,74 @@ course `main` `5597739`, and
 which the contract registry does not scan, so they were missing from the
 generated contract. They are now `\NewDocumentCommand`s, with their
 contract blocks adjacent, and appear in `primitive-contract.md`.
+
+### A5 — code surface
+
+**Shipped:**
+
+- **`slidecode`** (`reportkit-presentation.sty`), a verbatim environment.
+  - It needs a `[fragile]` frame. The body is captured with fancyvrb's
+    scanner to `\jobname-slidecode-N.tmp`, as `codeblock`'s keep=auto path
+    does, then set with `\lstinputlisting` in the `rkslides` listings style.
+  - **Options:** `language`, `command` ("Run:" line above the code),
+    `output` ("Expected:" line below), and `caption`/`source` (run-in
+    `Listing N.`).
+  - The options are read by the environment with the line end active, not
+    by xparse. xparse's look-ahead for a missing `[` read the first code
+    line onto the `\begin` line. Its contract therefore lists no arguments
+    and documents the options in the description.
+- **Surface:** the `rk/slides/code` tcolorbox style. It has a white fill, a
+  `Hairline` frame at `CardRuleWidth`, a 2 pt `Muted` west rail, card
+  padding left and right, and 2 mm top and bottom (new token
+  `CodePaddingY`).
+- **Font tokens:** `\RKTokPresentationCodeFont` (11/12 pt nominal; glyphs
+  render at 9.7 pt because Libertinus Mono is scaled) and `CodeColor`
+  (`Ink`), in both adapters.
+- **Palette:** keywords `Accent`, comments `Muted`, everything else `Ink`.
+- **Checks:**
+  - `PRESENTATION_CODE_TOO_LONG` (warning) above eight lines.
+  - `PRESENTATION_CODE_OVERFLOW` (error) for a line wider than the box. The
+    check counts characters (tabs as 4) times the measured mono advance,
+    against the box's text width, and names the line and the characters
+    that fit (66 on the executive measure).
+  - `PRESENTATION_CODE_OVERFLOW` for a block below the body area, on the
+    second pass, using the aux-file pattern from A2.
+- **`\RKCode{…}`:** `\ttfamily` in `CodeColor`, at the surrounding size.
+- **Pandoc and `codeblock` on slides:**
+  - `Shaded` becomes the same surface, and `Highlighting` uses the code
+    font.
+  - The keyword, control-flow, import and number tokens become `Accent`,
+    and comment and documentation tokens become `Muted`. Alert and error
+    tokens are unchanged.
+  - The `reportkit` listings style becomes `rkslides`, so `codeblock`
+    takes the code font, the palette and no wrapping.
+
+**Deviations from §4 A5 / 2026-12-10 §5.7:**
+
+- **No bold keywords, no italic comments:** Libertinus Mono has neither
+  weight nor italic, and font substitution would only log warnings.
+- **`codeblock` keeps its own box** (Surface fill with a language badge) on
+  slides. Only its font, palette and wrapping change. Authors who want the
+  slide surface use `slidecode`.
+- **No log scan for Pandoc overflow:** a long line in a Markdown code
+  block is still only an overfull hbox in the log. Reporting it as
+  `PRESENTATION_CODE_OVERFLOW` belongs with A8's render-QA lints.
+
+**Verification:**
+
+- `tests/test_slide_code.py`: 13 tests, all passing; the fixture tests run
+  in both themes. They cover:
+  - AC6: the box spans the measure from the text margin, mono at ≥ 9.5 pt,
+    keywords in the theme Accent, no wrapped lines;
+  - the Run and Expected lines and the Listing caption;
+  - inline `\RKCode`;
+  - the eight-line warning;
+  - the wide-line error (98 characters, 66 fit);
+  - the second-pass height error;
+  - Pandoc `Shaded` restyled;
+  - `codeblock` with the slide code font and Accent keywords.
+- A rendered executive frame was checked visually.
+- **Bug found on the way:** `2\RKTokPresentationCardPadding` expands to
+  `23.5mm`, not twice 3.5 mm. The width check now subtracts each length
+  separately.
 

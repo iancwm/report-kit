@@ -7,6 +7,15 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- Code on slides: `slidecode[language=…,command=…,output=…,caption=…,source=…]`
+  sets verbatim code in a white, hairline-framed box with a Muted left rail,
+  mono at the theme's code size (glyphs about 9.7 pt), keywords in Accent.
+  `command` and `output` add "Run:" and "Expected:" lines. Code never wraps
+  or shrinks: a line too wide (naming the characters that fit) or a block too
+  tall for the frame is `PRESENTATION_CODE_OVERFLOW`; more than eight lines
+  is the `PRESENTATION_CODE_TOO_LONG` warning. `\RKCode{…}` is inline mono.
+  Pandoc `Shaded` blocks and `codeblock` take the same font and palette on
+  slides.
 - Takeaway and prompt bar for `assertionslide` and `evidenceslide`:
   `takeaway={…}` or `prompt={…}` adds a one- or two-line bar whose bottom
   sits on the body bottom of every frame. The prompt label is "Predict" on
