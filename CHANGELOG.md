@@ -7,6 +7,69 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- Render-QA lints for slide decks in `reportkit inspect` and every build:
+  `RK_SLIDE_TEXT_OUTSIDE` (error), `RK_SLIDE_BOX_OVERLAP` (warning; error
+  on `release`/`final`), `RK_SLIDE_SPARSE`, `RK_SLIDE_SMALL_TEXT`
+  (warnings) and `RK_SLIDE_DUPLICATE_TEXT` (info).
+  - The thresholds are theme tokens, and the theme logs them with its
+    margins.
+  - New flags: `inspect --slide-lints auto|on|off` and `--release`.
+- `reportkit render --contact-sheet --scale 0.5` writes one tiled
+  `contact-sheet.png` for the 50% zoom check.
+- Equal-height card rows: every card in a `cardgrid` row takes the height
+  of the row's tallest card (settled on the second TeX pass), and a grid
+  below the body area logs `PRESENTATION_CARDGRID_OVERFLOW`.
+- Speaker notes: `\speakernote[answer=…,failure=…,command=…,handout=…]{text}`
+  in a frame draws nothing; the build writes `<slug>-notes.json` beside the
+  PDF (one entry per frame, overlay pages folded), and `reportkit notes`
+  prints it as Markdown. `presentation.require_notes: true` reports content
+  frames without a note as `RK_NOTES_MISSING` in the build and in
+  `reportkit check` (warning; error under release/final).
+- In-frame answers: `\begin{answer}…\end{answer}` inside
+  `evidenceslide[role=question]` reveals the answer on the frame's second
+  overlay page, with its space reserved. It satisfies the question–answer
+  rule; a following answer/consequence frame is
+  `PRESENTATION_QUESTION_ANSWERED_TWICE`, and `answer` elsewhere is
+  `PRESENTATION_ANSWER_OUTSIDE_QUESTION`. A new `presentation` section in
+  `publication.yaml` takes `mode: handout` (Beamer's handout option: one
+  page per frame, answers shown) and `require_notes`.
+- Code on slides: `slidecode[language=…,command=…,output=…,caption=…,source=…]`
+  sets verbatim code in a white, hairline-framed box with a Muted left rail,
+  mono at the theme's code size (glyphs about 9.7 pt), keywords in Accent.
+  `command` and `output` add "Run:" and "Expected:" lines. Code never wraps
+  or shrinks: a line too wide (naming the characters that fit) or a block too
+  tall for the frame is `PRESENTATION_CODE_OVERFLOW`; more than eight lines
+  is the `PRESENTATION_CODE_TOO_LONG` warning. `\RKCode{…}` is inline mono.
+  Pandoc `Shaded` blocks and `codeblock` take the same font and palette on
+  slides.
+- Takeaway and prompt bar for `assertionslide` and `evidenceslide`:
+  `takeaway={…}` or `prompt={…}` adds a one- or two-line bar whose bottom
+  sits on the body bottom of every frame. The prompt label is "Predict" on
+  question frames and "Your turn" elsewhere. `PRESENTATION_BAR_CONFLICT`
+  (both keys), `PRESENTATION_BAR_TOO_LONG` (over two lines) and
+  `PRESENTATION_BAR_COLLISION` (content reaching the bar, second pass) are
+  errors. Each bar is logged as `REPORTKIT-PRESENTATION-BAR` for fill
+  audits.
+- `slidetable` for presentation slides: one table treatment for both slide
+  themes (bold white header on an Ink band, no body rules, a closing
+  hairline, flush left on the full or prose measure). Columns are roles:
+  `t` text, `n` numeric (right), `i` identifier (monospace), `c` centred.
+  The table font (10 pt body, 9 pt header) is a floor: a table too wide or
+  too tall for its frame stops the build with `PRESENTATION_TABLE_OVERFLOW`,
+  which names the rows that fit. `\RKKey` marks the one key cell with a
+  filled Accent band and bold text; `\RKKeyNote` (or `note=`) prefixes the
+  run-in caption line, which reads `Table N.` for tables. The contract
+  parser now accepts a collected environment body (`+b`).
+- Release status and the release text gate. A profile in `publication.yaml`
+  can set `status` (an empty string shows none) and `running_title`; the
+  slide footline then reads footer · running title · status · page.
+  `release.forbid_text` lists regular expressions that must not appear in
+  the built PDF's text: a match (`RK_RELEASE_FORBIDDEN_TEXT`) fails the build
+  under the `release` and `final` profiles and is reported as information
+  otherwise. `reportkit check` flags a bad pattern (`RK_CONFIG_RELEASE`) and a
+  draft marker hard-coded in a direct-TeX `\setreportkitversion` while the
+  profile sets no status (`RK_STATUS_IN_SOURCE`, info). Decks without a
+  profile status keep their current footline.
 - `evidenceslide` takes a teaching role:
   `\begin{evidenceslide}[role=question]{…}`. The roles are `claim` (the
   default, unchanged), `question`, `answer`, `worked` and `consequence`.
@@ -211,6 +274,37 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- A `release.forbid_text` pattern that starts with `-` (such as
+  `--DRAFT`) reaches the PDF inspector as a value, not as an option, in
+  both the build and `reportkit inspect`.
+- Tabs in `slidecode` are set at stops of four, and the width check
+  counts them the same way. fancyvrb had written each tab as a fixed run
+  of eight spaces, so `abc<TAB>x` sat at column 11, not 4.
+- `reportkit check` with an invalid `publication.yaml` reports
+  `RK_CONFIG_INVALID` again instead of crashing in the speaker-notes
+  check.
+- A `\speakernote` on a frame with overlays no longer warns
+  `PRESENTATION_NOTE_REPLACED`: Beamer typesets the body once per overlay
+  page.
+- Escaped braces and other escaped characters in speaker notes survive
+  into the sidecar (`\{a,b\}` stays `{a,b}`).
+- `reportkit inspect --profile release` applies the profile's
+  `release.forbid_text` gate, as the build does.
+- Venture footlines with a brand logo show the running title and profile
+  status after the logo.
+- `comparison` and `threepart` columns start where a paragraph would. They
+  sat 3.2 mm high: Beamer's `[T]` columns raise their content by 1ex. On
+  an `evidenceslide` the first heading printed over the EVIDENCE label.
+- `fullvisual` and `architectureslide` place the visual at the theme's
+  header origin instead of the canvas edge (about 2 mm from the top).
+- The `executive-presentation` and `executive-presentation-density`
+  examples build again:
+  - an `evidenceslide` block used the old `claim` key, where it now takes
+    `headline`;
+  - a fragment had a local `\vspace`;
+  - two assertions overflowed the header envelope.
+- Two-column card grids no longer stack one card per row: the card width
+  is truncated so a full row is not 1sp wider than the measure.
 - Slide bullet lists rendered with no visible markers, and any `enumerate`
   list on a slide stopped the build with "TeX capacity exceeded": enumitem
   (loaded by `reportkit-core`) replaces Beamer's lists but read label macros

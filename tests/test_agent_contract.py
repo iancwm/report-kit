@@ -41,6 +41,12 @@ def test_xparse_signature_handles_nested_defaults_and_supported_tokens() -> None
     assert sum(value["required"] for value in parsed) == 1
 
 
+def test_xparse_signature_treats_collected_body_as_content() -> None:
+    parsed = parse_xparse_signature("O{} m +b")
+    assert [value["specifier"] for value in parsed] == ["O", "m"]
+    assert [value["position"] for value in parsed] == [1, 2]
+
+
 def test_xparse_signature_rejects_unknown_tokens() -> None:
     with pytest.raises(ContractError, match="unsupported xparse"):
         parse_xparse_signature("r()")

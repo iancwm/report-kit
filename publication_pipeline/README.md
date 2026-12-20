@@ -27,7 +27,9 @@ publication to build on.
 
 The `reportkit` facade also exposes `doctor`, `init`, `context`, `diagnose`, `inspect`,
 `render`, `docs`, `analyse-history`, and `package`. Add `--profile release` to resolve a release
-profile from a nested `publication.yaml`; `--engine` is an explicit TeX-engine
+profile from a nested `publication.yaml`; under that profile, any
+`release.forbid_text` pattern found in the PDF text fails the build
+(`RK_RELEASE_FORBIDDEN_TEXT`). `--engine` is an explicit TeX-engine
 override. Optional `sources.yaml` and `links.yaml` files are validated during
 `check` and `build`; the latter renders named `\RKLink{key}` links into the
 generated document. `inspect` reports page dimensions, bookmarks, fonts, blank
@@ -35,6 +37,10 @@ pages, and near-margin content. Direct `publication_build.py` invocation
 remains supported. Set `REPORTKIT_PDF_PYTHON` to override the consumer
 project's default `<output-root>/.venv/bin/python` for page rendering and PDF
 inspection.
+
+For slide decks, `inspect` also runs the render-QA lints (`RK_SLIDE_*`; see
+`references/presentation-authoring.md`). `render --contact-sheet` adds one
+tiled half-size sheet of the pages.
 
 `render` is the standalone authoring-feedback loop for an existing build PDF. It
 can select individual pages or ranges, controls rasterization DPI, writes the

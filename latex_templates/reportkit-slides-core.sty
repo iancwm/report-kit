@@ -98,20 +98,32 @@
 \newif\ifrk@slides@captionpending
 \newcommand{\rk@slides@captionnumber}{}
 \newcommand{\rk@slides@captiontext}{}
+\newcommand{\rk@slides@captionlabel}{}
+% The counter and label a caption uses. Figures by default; slidetable sets
+% table/Table locally so its run-in line reads "Table N.".
+\newcommand{\rk@slides@captioncounter}{figure}
+\newcommand{\rk@slides@captionname}{Figure}
+% One-shot prefix (\RKKeyNote) set before the caption line, consumed by it.
+\let\rk@slides@captionprefix\@empty
 \newcommand{\rk@slides@captionline}[1]{%
   \par
-  {\raggedright\sffamily\RKTokPresentationCaptionFont\color{Muted}#1\par}%
+  {\raggedright\sffamily\RKTokPresentationCaptionFont\color{Muted}%
+    \ifx\rk@slides@captionprefix\@empty\else
+      \rk@slides@captionprefix\ \textperiodcentered\ \global\let\rk@slides@captionprefix\@empty
+    \fi
+    #1\par}%
 }
 \renewcommand{\RKDiagramCaption}[1]{%
-  \refstepcounter{figure}%
-  \xdef\rk@slides@captionnumber{\thefigure}%
+  \refstepcounter{\rk@slides@captioncounter}%
+  \xdef\rk@slides@captionnumber{\csname the\rk@slides@captioncounter\endcsname}%
+  \xdef\rk@slides@captionlabel{\rk@slides@captionname}%
   \gdef\rk@slides@captiontext{#1}%
   \global\rk@slides@captionpendingtrue
 }
 \renewcommand{\RKDiagramSource}[1]{%
   \ifrk@slides@captionpending
     \global\rk@slides@captionpendingfalse
-    \rk@slides@captionline{\textbf{Figure \rk@slides@captionnumber.}~\rk@slides@captiontext
+    \rk@slides@captionline{\textbf{\rk@slides@captionlabel\ \rk@slides@captionnumber.}~\rk@slides@captiontext
       \ \textperiodcentered\ \textit{Source:}~#1}%
   \else
     \rk@slides@captionline{\textit{Source:}~#1}%
@@ -120,8 +132,13 @@
 \renewcommand{\RKDiagramCaptionEnd}{%
   \ifrk@slides@captionpending
     \global\rk@slides@captionpendingfalse
-    \rk@slides@captionline{\textbf{Figure \rk@slides@captionnumber.}~\rk@slides@captiontext}%
-  \fi
+    \rk@slides@captionline{\textbf{\rk@slides@captionlabel\ \rk@slides@captionnumber.}~\rk@slides@captiontext}%
+  \else\ifx\rk@slides@captionprefix\@empty\else
+    % A key note with no caption or source still gets its line.
+    \begingroup\let\rk@tmpprefix\rk@slides@captionprefix
+    \global\let\rk@slides@captionprefix\@empty
+    \rk@slides@captionline{\rk@tmpprefix}\endgroup
+  \fi\fi
 }
 \rk@rendererhooksloadedtrue
 

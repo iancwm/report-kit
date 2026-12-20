@@ -89,12 +89,15 @@
   \hbox{%
     \begin{beamercolorbox}[wd=\dimexpr\paperwidth-24mm\relax,ht=4.2mm,dp=2.6mm,leftskip=12mm,rightskip=0pt]{}
       \ifrkventure@inverse
-        {\sffamily\RKTokPresentationSourceFont\color{VentureInverseMuted}\rk@footer}%
+        {\sffamily\RKTokPresentationSourceFont\color{VentureInverseMuted}\rk@footer\rk@footlineextra}%
       \else
         \rkventure@iflogo{%
+          % The logo stands in for the footer text; the running title and
+          % profile status still follow it.
           \raisebox{-.8mm}{\includegraphics[height=3.6mm]{\RKBrandLogo}}%
+          {\sffamily\RKTokPresentationSourceFont\color{Muted}\rk@footlineextra}%
         }{%
-          {\sffamily\RKTokPresentationSourceFont\color{Muted}\rk@footer}%
+          {\sffamily\RKTokPresentationSourceFont\color{Muted}\rk@footer\rk@footlineextra}%
         }%
       \fi
     \end{beamercolorbox}%
@@ -133,6 +136,33 @@
 \renewcommand{\RKTokPresentationCardMinHeight}{32mm}
 \renewcommand{\RKTokPresentationCardRuleWidth}{0pt}
 \renewcommand{\RKTokPresentationProseWidth}{100mm}
+% Slide tables: 10 pt body (about 16 pt at 10-inch scale; floor 9 pt), 9 pt
+% bold header on the Ink band. The body area ends 82 mm from the canvas top,
+% above the footline band.
+\renewcommand{\RKTokPresentationTableFont}{\fontsize{10pt}{12pt}\selectfont}
+\renewcommand{\RKTokPresentationTableHeadFont}{\fontsize{9pt}{11pt}\selectfont}
+\renewcommand{\RKTokPresentationTableRowStretch}{1.2}
+\renewcommand{\RKTokPresentationTableColSep}{2mm}
+\renewcommand{\RKTokPresentationBodyBottom}{82mm}
+% Takeaway/prompt bar: body-small type on a Surface band whose bottom sits
+% on the body bottom; content must stop BarGap above it.
+\renewcommand{\RKTokPresentationBarFont}{\fontsize{10pt}{12pt}\selectfont}
+\renewcommand{\RKTokPresentationBarPadding}{2mm}
+\renewcommand{\RKTokPresentationBarGap}{2mm}
+% Code: 11 pt nominal mono (Libertinus Mono is scaled to the sans x-height,
+% so glyphs render at about 9.7 pt, above the 9.5 pt floor) on 12 pt lines;
+% a 2 pt Muted rail marks the code box.
+\renewcommand{\RKTokPresentationCodeFont}{\fontsize{11pt}{12pt}\selectfont}
+\renewcommand{\RKTokPresentationCodeColor}{Ink}
+\renewcommand{\RKTokPresentationCodeRailWidth}{2pt}
+\renewcommand{\RKTokPresentationCodePaddingY}{2mm}
+% Render-QA lint thresholds (reportkit inspect): a content page is sparse
+% when its lowest content ends above LintSparseBottom with no bar, or it
+% holds fewer than LintSparseWords words and no visual; body text below
+% LintMinTextSize (captions and annotations sit at 8-8.5 pt) is flagged.
+\renewcommand{\RKTokPresentationLintSparseBottom}{55mm}
+\renewcommand{\RKTokPresentationLintSparseWords}{30}
+\renewcommand{\RKTokPresentationLintMinTextSize}{8pt}
 \renewcommand{\RKTokPresentationBodyFont}{\fontsize{13pt}{17pt}\selectfont}
 \renewcommand{\RKTokPresentationCaptionFont}{\fontsize{8pt}{9.6pt}\selectfont}
 \renewcommand{\RKTokPresentationHeroValueFont}{\rkventure@displayface\fontsize{76pt}{78pt}\selectfont}

@@ -20,10 +20,13 @@ from .config import (
     load_publication_config,
     resolve_declared_language,
     resolve_document,
+    resolve_identity,
     resolve_output,
+    resolve_release,
     resolve_theme,
     resolve_validation,
     theme_font_policy_conflict,
+    STRICT_PROFILES,
 )
 from .bibliography import bibliography_diagnostics
 from .composition_audit import audit_source, find_brief
@@ -561,6 +564,8 @@ def _run_check(args: argparse.Namespace) -> int:
     if font_policy_conflict:
         diagnostics.append(make_diagnostic("configuration_error", font_policy_conflict, code="RK_CONFIG_FONT_POLICY", primitive="theme.font_policy"))
     diagnostics.extend(bibliography_diagnostics(root, config, args.profile, document))
+    diagnostics.extend(_release_diagnostics(root, config, args.profile, document))
+    diagnostics.extend(_notes_diagnostics(lambda: _output_root(args, root), config, args.profile))
     requested_theme = str(document.get("theme"))
     if requested_theme in THEMES:
         # Agent-contract spec section 13: fail early on RTL, malformed, or (under
@@ -613,6 +618,116 @@ def _run_check(args: argparse.Namespace) -> int:
     if registered_exit_code(blocking) == EXIT_ENVIRONMENT:
         return EXIT_ENVIRONMENT
     return EXIT_CONFIG if any(item["type"] == "configuration_error" for item in blocking) else EXIT_VALIDATION
+
+
+_DRAFT_VERSION_RE = re.compile(r"\\setreportkitversion\{[^}]*draft", re.IGNORECASE)
+
+
+def _notes_diagnostics(
+    output_root: Callable[[], Path], config: dict[str, Any], profile: str | None,
+) -> list[dict[str, Any]]:
+    """Speaker-note requirements, read from the latest build's sidecar.
+
+    Frames exist only after TeX runs, so ``check`` judges the sidecar the last
+    build wrote. With no build yet it says so (info) rather than guessing.
+    ``output_root`` is resolved only when notes are required: it reloads the
+    publication config, which ``check`` has already reported if invalid.
+    """
+    from .config import STRICT_PROFILES, resolve_presentation
+    from .speaker_notes import missing_notes, sidecar_path_for
+
+    try:
+        presentation = resolve_presentation(config, profile)
+    except ValueError as exc:
+        return [make_diagnostic("configuration_error", str(exc), code="RK_CONFIG_PRESENTATION", primitive="presentation")]
+    if not presentation["require_notes"]:
+        return []
+    try:
+        pdf = _find_pdf(output_root() / "combined")
+    except ValueError:
+        return []
+    sidecar_path = sidecar_path_for(pdf) if pdf else None
+    if not sidecar_path or not sidecar_path.is_file():
+        return [make_diagnostic(
+            "publication_validation", "presentation.require_notes is set but no speaker-notes sidecar exists yet; build first",
+            code="RK_NOTES_UNCHECKED", severity="info",
+        )]
+    sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    severity = "error" if (profile or "draft").casefold() in STRICT_PROFILES else "warning"
+    return [
+        make_diagnostic(
+            "publication_validation", f"frame {frame['frame']} ({frame.get('title') or 'untitled'}) has no \\speakernote",
+            code="RK_NOTES_MISSING", severity=severity,
+            details={"frame": frame["frame"], "pages": frame.get("pages"), "sidecar": sidecar_path.name},
+        )
+        for frame in missing_notes(sidecar)
+    ]
+
+
+def _run_notes(args: argparse.Namespace) -> int:
+    """Render the speaker-notes sidecar beside a built deck as Markdown."""
+    from .speaker_notes import notes_markdown, sidecar_path_for
+
+    root = _source_root(args)
+    state = load_target(root)
+    pdf = Path(args.pdf).resolve() if args.pdf else _find_pdf(_output_root(args, root) / "combined")
+    sidecar_path = sidecar_path_for(pdf) if pdf else None
+    if not sidecar_path or not sidecar_path.is_file():
+        message = "no speaker-notes sidecar found; build a slide deck first or pass its PDF"
+        payload = _failure("configuration_error", message, code="RK_NOTES_SIDECAR_MISSING")
+        _emit(payload, state, "notes", args.json, human=lambda: print(f"FAIL: {message}", file=sys.stderr))
+        return EXIT_CONFIG
+    sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+    markdown = notes_markdown(sidecar)
+    if args.out:
+        Path(args.out).write_text(markdown, encoding="utf-8")
+    payload = diagnostic_envelope([], passed=True, sidecar=str(sidecar_path), notes=sidecar, markdown_path=args.out)
+
+    def human() -> None:
+        if args.out:
+            print(f"notes: wrote {args.out}")
+        else:
+            print(markdown, end="")
+    _emit(payload, state, "notes", args.json, human=human)
+    return EXIT_OK
+
+
+def _release_diagnostics(root: Path, config: dict[str, Any], profile: str | None, document: dict[str, Any]) -> list[dict[str, Any]]:
+    """Release-gate configuration and draft-status advisories.
+
+    A bad ``release.forbid_text`` pattern is a configuration error here, so
+    it fails before any compile. A direct-TeX source that hard-codes a draft
+    marker in ``\\setreportkitversion`` while the selected profile sets no
+    ``status`` gets an advisory: the profile is the switch a release build
+    can turn off.
+    """
+    diagnostics: list[dict[str, Any]] = []
+    try:
+        resolve_release(config, profile)
+    except ValueError as exc:
+        diagnostics.append(make_diagnostic("configuration_error", str(exc), code="RK_CONFIG_RELEASE", primitive="release.forbid_text"))
+    main = document.get("main")
+    if str(document.get("source_mode") or "") != "tex" or not main:
+        return diagnostics
+    try:
+        identity_status = "status" in resolve_identity(config, {}, root, profile=profile)
+    except ValueError:
+        return diagnostics
+    source = root / str(main)
+    try:
+        text = source.read_text(encoding="utf-8")
+    except OSError:
+        return diagnostics
+    match = _DRAFT_VERSION_RE.search(text)
+    if match and not identity_status:
+        diagnostics.append(make_diagnostic(
+            "publication_validation",
+            f"{main} hard-codes a draft marker in \\setreportkitversion; set publication.status in the draft profile instead, "
+            "so a release profile can remove it without editing the source",
+            code="RK_STATUS_IN_SOURCE", severity="info",
+            source={"file": str(main), "line": text.count("\n", 0, match.start()) + 1},
+        ))
+    return diagnostics
 
 
 def _run_build(args: argparse.Namespace) -> int:
@@ -746,6 +861,18 @@ def _run_inspect(args: argparse.Namespace) -> int:
     intent_diagnostics = _intent_diagnostics(pdf, state)
     intent_blocking = [item for item in intent_diagnostics if item["severity"] == "error"]
     inspector = PIPELINE_ROOT / "scripts" / "inspect_pdf.py"
+    release = bool(args.release) or (args.profile or "draft").casefold() in STRICT_PROFILES
+    # The profile's release text gate, exactly as the build's inspect stage
+    # applies it.
+    try:
+        release_gate = resolve_release(load_publication_config(source_root / CONFIG_NAME), args.profile)
+    except ValueError:
+        release_gate = {"forbid_text": [], "severity": "info"}
+    lint_args = ["--slide-lints", args.slide_lints, *(["--release"] if release else [])]
+    for pattern in release_gate["forbid_text"]:
+        lint_args.append(f"--forbid-text={pattern}")
+    if release_gate["forbid_text"]:
+        lint_args += ["--forbid-text-severity", release_gate["severity"]]
     configured_python = os.environ.get("REPORTKIT_PDF_PYTHON")
     candidate = Path(configured_python).expanduser() if configured_python else _output_root(args, source_root) / ".venv" / "bin" / "python"
     if not candidate.is_absolute():
@@ -755,7 +882,7 @@ def _run_inspect(args: argparse.Namespace) -> int:
         if args.json:
             with tempfile.TemporaryDirectory(prefix="reportkit-inspect-") as temp_dir:
                 json_path = Path(temp_dir) / "inspection.json"
-                proc = subprocess.run([str(candidate), str(inspector), str(pdf), "--json", str(json_path)], capture_output=True, text=True)
+                proc = subprocess.run([str(candidate), str(inspector), str(pdf), *lint_args, "--json", str(json_path)], capture_output=True, text=True)
                 inspector_exit = proc.returncode
                 if proc.returncode and proc.stderr:
                     print(proc.stderr, end="", file=sys.stderr)
@@ -766,7 +893,7 @@ def _run_inspect(args: argparse.Namespace) -> int:
             outcome: dict[str, Any] = {"passed": False, "diagnostics": intent_diagnostics}
 
             def run_inspector() -> None:
-                outcome["returncode"] = subprocess.run([str(candidate), str(inspector), str(pdf)]).returncode
+                outcome["returncode"] = subprocess.run([str(candidate), str(inspector), str(pdf), *lint_args]).returncode
                 _print_failures(intent_blocking)
                 if intent_blocking and outcome["returncode"] == EXIT_OK:
                     outcome["returncode"] = EXIT_VALIDATION
@@ -776,7 +903,10 @@ def _run_inspect(args: argparse.Namespace) -> int:
     else:
         try:
             from publication_pipeline.scripts.inspect_pdf import inspect as inspect_pdf
-            result = inspect_pdf(pdf)
+            result = inspect_pdf(
+                pdf, slide_lints={"auto": None, "on": True, "off": False}[args.slide_lints], release=release,
+                forbid_text=release_gate["forbid_text"], forbid_text_severity=release_gate["severity"],
+            )
         except ModuleNotFoundError as exc:
             message = f"PDF inspection requires PyMuPDF; run publication_pipeline/scripts/setup.sh or set REPORTKIT_PDF_PYTHON ({exc})"
             payload = _failure("environment_error", message, code="RK_PYMUPDF_MISSING")
@@ -789,16 +919,33 @@ def _run_inspect(args: argparse.Namespace) -> int:
             result["passed"] = False
 
     def human() -> None:
+        for item in result.get("diagnostics", []):
+            if str(item.get("code", "")).startswith("RK_SLIDE_") and item.get("severity") != "error":
+                print(f"{item['severity'].upper()}: {item['code']}: {item['message']}")
         if result["passed"]:
             print(f"PASS: PDF inspection ({result['page_count']} pages, {result['link_count']} links)")
         else:
             if "outside_media_box" in result:
                 print(f"FAIL: {len(result['outside_media_box'])} glyph boxes fall outside the media box", file=sys.stderr)
+            for item in result.get("diagnostics", []):
+                code = str(item.get("code", ""))
+                if (code.startswith("RK_SLIDE_") or code == "RK_RELEASE_FORBIDDEN_TEXT") and item.get("severity") == "error":
+                    print(f"FAIL: {code}: {item['message']}", file=sys.stderr)
             _print_failures(intent_blocking)
     _emit(result, state, "inspect", args.json, human=human)
     if result["passed"]:
         return EXIT_OK
     return EXIT_ENVIRONMENT if inspector_exit == EXIT_ENVIRONMENT else EXIT_VALIDATION
+
+
+def _contact_scale(value: str) -> float:
+    try:
+        scale = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid scale: {value!r}") from None
+    if not 0 < scale <= 1:
+        raise argparse.ArgumentTypeError("scale must be greater than 0 and at most 1")
+    return scale
 
 
 def _run_render(args: argparse.Namespace) -> int:
@@ -821,6 +968,8 @@ def _run_render(args: argparse.Namespace) -> int:
         command = [str(candidate), str(renderer), str(pdf), str(out_dir), "--dpi", str(args.dpi)]
         if args.pages is not None:
             command += ["--pages", args.pages]
+        if args.contact_sheet:
+            command += ["--contact-sheet", "--scale", str(args.scale)]
         if args.json:
             with tempfile.TemporaryDirectory(prefix="reportkit-render-") as temp_dir:
                 json_path = Path(temp_dir) / "render.json"
@@ -848,7 +997,7 @@ def _run_render(args: argparse.Namespace) -> int:
     else:
         try:
             from publication_pipeline.scripts.render_pdf_pages import render as render_pages
-            manifest = render_pages(pdf, out_dir, dpi=args.dpi, pages=args.pages)
+            manifest = render_pages(pdf, out_dir, dpi=args.dpi, pages=args.pages, contact_sheet=args.contact_sheet, scale=args.scale)
             result = diagnostic_envelope([], passed=True, out_dir=str(out_dir), **manifest)
         except ModuleNotFoundError as exc:
             message = f"PDF rendering requires PyMuPDF; run publication_pipeline/scripts/setup.sh or set REPORTKIT_PDF_PYTHON ({exc})"
@@ -864,6 +1013,8 @@ def _run_render(args: argparse.Namespace) -> int:
     def human() -> None:
         if result["passed"]:
             print(f"PASS: rendered {len(result['files'])} of {result['page_count']} page(s) to {out_dir} (dpi={args.dpi})")
+            if result.get("contact_sheet"):
+                print(f"contact sheet: {out_dir / result['contact_sheet']} (scale {args.scale:g}); an aid, not a recorded visual review")
     _emit(result, state, "render", args.json, human=human)
     if result["passed"]:
         return EXIT_OK
@@ -1197,6 +1348,10 @@ def build_parser() -> argparse.ArgumentParser:
     _add_publication_paths(inspect)
     inspect.add_argument("pdf", nargs="?")
     inspect.add_argument("--json", action="store_true")
+    inspect.add_argument("--slide-lints", choices=("auto", "on", "off"), default="auto",
+                         help="presentation render-QA lints (auto: when the build log names the presentation type)")
+    inspect.add_argument("--release", action="store_true",
+                         help="release severity for slide lints (implied by a strict --profile)")
     inspect.set_defaults(handler=_run_inspect)
 
     render = sub.add_parser("render", help=COMMAND_CONTRACT["render"]["summary"], description=COMMAND_CONTRACT["render"]["summary"])
@@ -1205,6 +1360,8 @@ def build_parser() -> argparse.ArgumentParser:
     render.add_argument("--out", help="page-image output directory (default: <output-root>/render)")
     render.add_argument("--pages", help="page selection, e.g. '1,3,5-7' (default: every page)")
     render.add_argument("--dpi", type=_positive_int, default=150)
+    render.add_argument("--contact-sheet", action="store_true", help="also tile the pages on contact-sheet.png (for the 50%% zoom check)")
+    render.add_argument("--scale", type=_contact_scale, default=0.5, help="contact-sheet scale relative to --dpi (default 0.5)")
     render.add_argument("--json", action="store_true")
     render.set_defaults(handler=_run_render)
 
@@ -1214,6 +1371,13 @@ def build_parser() -> argparse.ArgumentParser:
     review.add_argument("--visual-review", choices=VISUAL_REVIEW_STATES, help="'unavailable' when the host cannot view rendered pages")
     review.add_argument("--json", action="store_true")
     review.set_defaults(handler=_run_review)
+
+    notes = sub.add_parser("notes", help=COMMAND_CONTRACT["notes"]["summary"], description=COMMAND_CONTRACT["notes"]["summary"])
+    _add_publication_paths(notes)
+    notes.add_argument("pdf", nargs="?")
+    notes.add_argument("--out", help="write the Markdown here instead of printing it")
+    notes.add_argument("--json", action="store_true")
+    notes.set_defaults(handler=_run_notes)
 
     package = sub.add_parser("package", help=COMMAND_CONTRACT["package"]["summary"], description=COMMAND_CONTRACT["package"]["summary"])
     _add_publication_paths(package)

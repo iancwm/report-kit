@@ -62,6 +62,30 @@
 \newcommand{\setreportkitversion}[1]{\renewcommand{\rk@version}{#1}}
 \newcommand{\setreportkitsubject}[1]{\renewcommand{\rk@subject}{#1}}
 \newcommand{\setreportkitkeywords}[1]{\renewcommand{\rk@keywords}{#1}}
+% Release status and running title for slide footlines. A status set by the
+% selected publication profile replaces the version in the footline, and an
+% empty status (the release profile) shows nothing. Without a status the
+% footline keeps showing the version, as before. The build writes the
+% profile's values to reportkit-profile.tex, read at \begin{document} so it
+% overrides setters in a direct-TeX preamble.
+\newif\ifrk@statusset
+\def\rk@status{}
+\def\rk@runningtitle{}
+\newcommand{\setreportkitstatus}[1]{\def\rk@status{#1}\global\rk@statussettrue}
+\newcommand{\setreportkitrunningtitle}[1]{\def\rk@runningtitle{#1}}
+\newcommand{\rk@ifblank}[1]{\if\relax\detokenize\expandafter{#1}\relax\expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi}
+\newcommand{\rk@footlinesep}{\ \textperiodcentered\ }
+% Running title, then the status when a profile set one.
+\newcommand{\rk@footlineextra}{%
+  \rk@ifblank{\rk@runningtitle}{}{\rk@footlinesep\rk@runningtitle}%
+  \ifrk@statusset\rk@ifblank{\rk@status}{}{\rk@footlinesep\rk@status}\fi
+}
+% As above, falling back to the version when no profile set a status.
+\newcommand{\rk@footlineextrawithversion}{%
+  \rk@footlineextra
+  \ifrk@statusset\else\rk@ifblank{\rk@version}{}{\rk@footlinesep\rk@version}\fi
+}
+\AtBeginDocument{\IfFileExists{reportkit-profile.tex}{\input{reportkit-profile.tex}}{}}
 % -----------------------------------------------------------------------------
 % Language, script, and font-policy truthfulness (agent-contract spec section 13)
 % -----------------------------------------------------------------------------
@@ -616,6 +640,24 @@
 \newcommand{\RKTokPresentationCardMinHeight}{\rk@styletokenerror{\RKTokPresentationCardMinHeight}}
 \newcommand{\RKTokPresentationCardRuleWidth}{\rk@styletokenerror{\RKTokPresentationCardRuleWidth}}
 \newcommand{\RKTokPresentationProseWidth}{\rk@styletokenerror{\RKTokPresentationProseWidth}}
+% Slide tables (slidetable): body and header type, row stretch, column
+% separation, and the y (from the canvas top) where the body area ends. The
+% table font is a floor: the engine never scales a table below it.
+\newcommand{\RKTokPresentationTableFont}{\rk@styletokenerror{\RKTokPresentationTableFont}}
+\newcommand{\RKTokPresentationTableHeadFont}{\rk@styletokenerror{\RKTokPresentationTableHeadFont}}
+\newcommand{\RKTokPresentationTableRowStretch}{\rk@styletokenerror{\RKTokPresentationTableRowStretch}}
+\newcommand{\RKTokPresentationTableColSep}{\rk@styletokenerror{\RKTokPresentationTableColSep}}
+\newcommand{\RKTokPresentationBodyBottom}{\rk@styletokenerror{\RKTokPresentationBodyBottom}}
+\newcommand{\RKTokPresentationBarFont}{\rk@styletokenerror{\RKTokPresentationBarFont}}
+\newcommand{\RKTokPresentationBarPadding}{\rk@styletokenerror{\RKTokPresentationBarPadding}}
+\newcommand{\RKTokPresentationBarGap}{\rk@styletokenerror{\RKTokPresentationBarGap}}
+\newcommand{\RKTokPresentationCodeFont}{\rk@styletokenerror{\RKTokPresentationCodeFont}}
+\newcommand{\RKTokPresentationCodeColor}{\rk@styletokenerror{\RKTokPresentationCodeColor}}
+\newcommand{\RKTokPresentationCodeRailWidth}{\rk@styletokenerror{\RKTokPresentationCodeRailWidth}}
+\newcommand{\RKTokPresentationCodePaddingY}{\rk@styletokenerror{\RKTokPresentationCodePaddingY}}
+\newcommand{\RKTokPresentationLintSparseBottom}{\rk@styletokenerror{\RKTokPresentationLintSparseBottom}}
+\newcommand{\RKTokPresentationLintSparseWords}{\rk@styletokenerror{\RKTokPresentationLintSparseWords}}
+\newcommand{\RKTokPresentationLintMinTextSize}{\rk@styletokenerror{\RKTokPresentationLintMinTextSize}}
 \newcommand{\RKTokPresentationBodyFont}{\rk@styletokenerror{\RKTokPresentationBodyFont}}
 \newcommand{\RKTokPresentationCaptionFont}{\rk@styletokenerror{\RKTokPresentationCaptionFont}}
 \newcommand{\RKTokPresentationHeroValueFont}{\rk@styletokenerror{\RKTokPresentationHeroValueFont}}

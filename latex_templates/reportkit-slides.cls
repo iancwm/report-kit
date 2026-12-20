@@ -39,6 +39,9 @@
 \ProcessOptions\relax
 \RKValidateSelection
 
+% A build profile can pass Beamer options (presentation.mode: handout);
+% publication_build.py writes this file into the build directory.
+\IfFileExists{reportkit-class-options.tex}{\input{reportkit-class-options.tex}}{}
 \LoadClass[aspectratio=169]{beamer}
 
 \RequirePackage{reportkit-core}

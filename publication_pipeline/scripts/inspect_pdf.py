@@ -26,6 +26,7 @@ except ImportError:  # PyMuPDF < 1.26
         fitz = None  # type: ignore[assignment]
 
 from reportkit.diagnostics import diagnostic_envelope, make_diagnostic  # noqa: E402
+from reportkit.slide_lint import lint_document, read_lint_config, summarize as summarize_slide_lints  # noqa: E402
 
 
 SLIDE_METADATA_FIELDS = ("title", "author", "subject", "keywords")
@@ -570,6 +571,41 @@ def inspect_slide_accessibility(
     return result
 
 
+def forbidden_text_diagnostics(
+    doc: Any, path: Path, patterns: Sequence[str], *, severity: str = "info",
+) -> list[dict[str, object]]:
+    """Report each configured pattern found in the PDF's extracted text.
+
+    Page text is whitespace-normalised first, so a marker that wraps across a
+    line break (``DRAFT for\\nhuman verification``) still matches. One
+    diagnostic per pattern lists every page it occurs on.
+    """
+    compiled = [(pattern, re.compile(pattern)) for pattern in patterns]
+    pages: dict[str, list[int]] = {pattern: [] for pattern in patterns}
+    samples: dict[str, str] = {}
+    for page_number, page in enumerate(doc, 1):
+        text = " ".join(page.get_text().split())
+        for pattern, regex in compiled:
+            match = regex.search(text)
+            if match:
+                pages[pattern].append(page_number)
+                samples.setdefault(pattern, match.group(0))
+    diagnostics = []
+    for pattern, hits in pages.items():
+        if not hits:
+            continue
+        shown = ", ".join(str(page) for page in hits[:12]) + (", ..." if len(hits) > 12 else "")
+        diagnostics.append(make_diagnostic(
+            "publication_validation",
+            f"release text gate: {samples[pattern]!r} (pattern {pattern!r}) appears on {len(hits)} page(s): {shown}",
+            code="RK_RELEASE_FORBIDDEN_TEXT", severity=severity, source={"file": str(path)},
+            remediation="Remove the marker from the source or set the profile's status, then rebuild; "
+                        "markers belong in a draft profile, not in release text.",
+            details={"pattern": pattern, "pages": hits, "match": samples[pattern]},
+        ))
+    return diagnostics
+
+
 def _selection_log_for_pdf(path: Path) -> Path | None:
     """Find the build log conventionally paired with a compiled PDF."""
     candidates = (path.with_suffix(".log"), path.with_name("publication.log"))
@@ -585,12 +621,21 @@ def inspect(
     selection_log: Path | None = None,
     expected_selection: Mapping[str, object] | None = None,
     require_selection_marker: bool = False,
+    forbid_text: Sequence[str] = (),
+    forbid_text_severity: str = "info",
+    slide_lints: bool | None = None,
+    release: bool = False,
 ) -> dict:
     """Inspect a PDF and consume a nearby resolved-target marker when present.
 
     Existing standalone PDF inspection remains valid without a build log. A
     marker found in the adjacent log is always checked; callers can require a
     marker explicitly with ``require_selection_marker`` or ``selection_log``.
+
+    ``slide_lints`` runs the presentation render-QA lints
+    (``reportkit.slide_lint``); ``None`` runs them when the build log's
+    marker names the presentation type. ``release`` raises box overlaps to
+    errors.
     """
     if fitz is None:
         raise ModuleNotFoundError("PyMuPDF is not installed")
@@ -650,9 +695,25 @@ def inspect(
             required=selection_log is not None or marker_required,
         )
         diagnostics.extend(marker_result["diagnostics"])
+    forbidden = forbidden_text_diagnostics(doc, path, forbid_text, severity=forbid_text_severity) if forbid_text else []
+    diagnostics.extend(forbidden)
+    forbidden_blocks = any(item.get("severity") == "error" for item in forbidden)
+    selection = marker_result["selection_marker"].get("selection") or {}
+    if slide_lints is None:
+        slide_lints = isinstance(selection, dict) and selection.get("publication_type") == "presentation"
+    slide_findings: list[dict[str, object]] = []
+    if slide_lints:
+        log_text = None
+        if marker_log is not None and Path(marker_log).is_file():
+            log_text = Path(marker_log).read_text(encoding="utf-8", errors="replace")
+        slide_findings = lint_document(doc, path, read_lint_config(log_text), release=release)
+        diagnostics.extend(slide_findings)
+    slide_blocks = any(item.get("severity") == "error" for item in slide_findings)
     return diagnostic_envelope(
         diagnostics,
-        passed=not outside and not blank_pages and len(doc) > 0 and marker_result["passed"],
+        passed=not outside and not blank_pages and len(doc) > 0 and marker_result["passed"] and not forbidden_blocks and not slide_blocks,
+        slide_lints={"checked": bool(slide_lints), "release": release, "counts": summarize_slide_lints(slide_findings)},
+        forbidden_text=[item["details"] for item in forbidden],
         page_count=len(doc),
         outside_media_box=outside,
         near_margin_content=near_margin,
@@ -685,6 +746,11 @@ def main() -> int:
     parser.add_argument("--expected-actual-text-value", action="append")
     parser.add_argument("--tagged-pdf-status", choices=("supported", "unsupported"), default="unsupported")
     parser.add_argument("--tagged-pdf-reason", default="")
+    parser.add_argument("--forbid-text", action="append", default=[], help="regular expression that must not occur in the PDF text (repeatable)")
+    parser.add_argument("--forbid-text-severity", choices=("error", "warning", "info"), default="info")
+    parser.add_argument("--slide-lints", choices=("auto", "on", "off"), default="auto",
+                        help="presentation render-QA lints; auto runs them when the build log names the presentation type")
+    parser.add_argument("--release", action="store_true", help="release build: box overlaps are errors")
     args = parser.parse_args()
     try:
         if args.slide_accessibility:
@@ -712,6 +778,10 @@ def main() -> int:
                 args.pdf,
                 selection_log=args.selection_log,
                 require_selection_marker=args.require_selection_marker,
+                forbid_text=args.forbid_text,
+                forbid_text_severity=args.forbid_text_severity,
+                slide_lints={"auto": None, "on": True, "off": False}[args.slide_lints],
+                release=args.release,
             )
     except ModuleNotFoundError as exc:
         result = diagnostic_envelope([
@@ -735,6 +805,12 @@ def main() -> int:
         if args.slide_accessibility:
             failures = [item["message"] for item in result["diagnostics"] if item.get("severity") == "error"]
             print(f"FAIL: slide accessibility inspection: {'; '.join(failures)}", file=sys.stderr)
+        elif any(item.get("code") == "RK_RELEASE_FORBIDDEN_TEXT" and item.get("severity") == "error" for item in result["diagnostics"]):
+            failures = [item["message"] for item in result["diagnostics"] if item.get("code") == "RK_RELEASE_FORBIDDEN_TEXT"]
+            print(f"FAIL: {'; '.join(failures)}", file=sys.stderr)
+        elif any(str(item.get("code", "")).startswith("RK_SLIDE_") and item.get("severity") == "error" for item in result["diagnostics"]):
+            failures = [f"{item['code']}: {item['message']}" for item in result["diagnostics"] if str(item.get("code", "")).startswith("RK_SLIDE_") and item.get("severity") == "error"]
+            print(f"FAIL: slide render QA: {'; '.join(failures)}", file=sys.stderr)
         elif result.get("selection_marker", {}).get("status") in {"failed", "missing", "invalid", "error"}:
             failures = [item["message"] for item in result["diagnostics"] if item.get("severity") == "error"]
             print(f"FAIL: PDF selection inspection: {'; '.join(failures)}", file=sys.stderr)
@@ -742,6 +818,9 @@ def main() -> int:
             print(f"FAIL: {len(result['outside_media_box'])} glyph boxes fall outside the media box; {len(result['blank_pages'])} blank pages", file=sys.stderr)
         return 3
     profile = " + slide accessibility" if args.slide_accessibility else ""
+    for item in result["diagnostics"]:
+        if str(item.get("code", "")).startswith("RK_SLIDE_"):
+            print(f"{item['severity'].upper()}: {item['code']}: {item['message']}")
     print(f"PASS: PDF inspection{profile} ({result['page_count']} pages, {result['link_count']} links)")
     return 0
 

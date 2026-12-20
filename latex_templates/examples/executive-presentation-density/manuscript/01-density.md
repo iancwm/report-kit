@@ -8,13 +8,12 @@ deck: A working-slide headline orients the reader without consuming the canvas.
 
 ~~~reportkit assertionslide
 options: kicker=Two-line assertion
-assertion: When a working-slide assertion wraps, the template uses a bounded compact state.
-deck: The body remains at its semantic size.
+assertion: When a working-slide assertion runs past two lines, the template switches to a bounded compact state.
 ~~~
 
 ~~~reportkit assertionslide
 options: kicker=Process
-assertion: Governed decisions improve when the operating loop is explicit.
+assertion: An explicit operating loop improves decisions.
 deck: Four steps make the handoff visible.
 ~~~
 

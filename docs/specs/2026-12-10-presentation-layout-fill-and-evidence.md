@@ -1,6 +1,6 @@
 # Presentation layout: frame fill, equal cards, and evidence furniture
 
-**Status:** Phases 1–3 implemented (header origin and top anchoring; run-in caption, references and lists; teaching roles, see D9 and §5.8); phases 4–7 proposed
+**Status:** Phases 1–3 implemented (header origin and top anchoring; run-in caption, references and lists; teaching roles, see D9 and §5.8; shipped in #89). Phases 4–7 are superseded by `docs/specs/2026-12-18-presentation-review-sprint-engine.md` (items A2, A5, A6, A8).
 **Date:** 2026-12-10
 **Scope:** `presentation` structure; `executive` slides adapter (tokens are
 mirrored in `venture` so the shared token contract stays complete)
@@ -501,7 +501,9 @@ asserts the following with the PyMuPDF helpers in `tests/geometry.py`
     build with no new warnings except intended `PRESENTATION_*` advisories.
 - **AC10 Content invariants (regression on existing examples and the
   sample deck).**
-  - Page count is unchanged.
+  - Frame count is unchanged. (Page count equals frame count unless a
+    frame uses overlays, such as an in-frame `answer`; amended by A4 of the
+    2026-12-18 engine sprint.)
   - The `pdftotext` word sequence is unchanged, except that the caption and
     source now share a line (compare whitespace-normalised text).
   - Fonts are unchanged per `reportkit inspect`.

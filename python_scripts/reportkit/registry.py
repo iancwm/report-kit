@@ -34,7 +34,7 @@ COMMANDS = {
     "init": "reportkit init", "doctor": "reportkit doctor", "context": "reportkit context", "check": "reportkit check",
     "target": "reportkit target", "status": "reportkit status",
     "build": "reportkit build", "audit": "reportkit audit", "audit-editorial": "reportkit audit-editorial", "diagnose": "reportkit diagnose", "inspect": "reportkit inspect",
-    "render": "reportkit render", "review": "reportkit review",
+    "render": "reportkit render", "review": "reportkit review", "notes": "reportkit notes",
     "package": "reportkit package", "analyse-history": "reportkit analyse-history", "docs": "reportkit docs",
 }
 # A record with ``subcommands`` is a command group (``reportkit target set``);
@@ -61,9 +61,10 @@ COMMAND_CONTRACT: dict[str, dict[str, Any]] = {
     "build": {"summary": "Validate, convert, compile, diagnose, render, and inspect a publication.", "arguments": ["--source-root", "--output-root", "--profile", "--mode", "--section", "--chapter", "--workers", "--engine", "--title", "--author", "--version", "--cover", "--contract-version", "--compile-timeout-seconds", "--memory-limit-mb", "--json"], "exit_codes": [0, 2, 3, 4, 5, 70]},
     "diagnose": {"summary": "Parse a TeX log into source-aware diagnostics.", "arguments": ["log", "--source-root", "--output-root", "--profile", "--allowlist", "--underfull-badness", "--json"], "exit_codes": [0, 2, 3, 70]},
     "materialize": {"summary": "Copy the target's reference docs, context slice, and preflight checklist into the consumer project.", "arguments": ["--source-root", "--output-root", "--profile", "--json"], "exit_codes": [0, 2, 3, 70]},
-    "inspect": {"summary": "Inspect PDF geometry, metadata, fonts, links, and bookmarks.", "arguments": ["pdf", "--source-root", "--output-root", "--profile", "--json"], "exit_codes": [0, 2, 3, 5, 70]},
-    "render": {"summary": "Render selected PDF pages to PNGs for agent visual inspection.", "arguments": ["pdf", "--source-root", "--output-root", "--profile", "--out", "--pages", "--dpi", "--json"], "exit_codes": [0, 2, 3, 5, 70]},
+    "inspect": {"summary": "Inspect PDF geometry, metadata, fonts, links, and bookmarks; slide decks also get render-QA lints.", "arguments": ["pdf", "--source-root", "--output-root", "--profile", "--slide-lints", "--release", "--json"], "exit_codes": [0, 2, 3, 5, 70]},
+    "render": {"summary": "Render selected PDF pages to PNGs for agent visual inspection.", "arguments": ["pdf", "--source-root", "--output-root", "--profile", "--out", "--pages", "--dpi", "--contact-sheet", "--scale", "--json"], "exit_codes": [0, 2, 3, 5, 70]},
     "review": {"summary": "Record the manual review checklist and whether rendered pages were viewed.", "arguments": ["pdf", "--source-root", "--visual-review", "--json"], "exit_codes": [0, 2, 70]},
+    "notes": {"summary": "Print a slide deck's speaker notes (the <slug>-notes.json sidecar) as Markdown.", "arguments": ["pdf", "--source-root", "--output-root", "--profile", "--out", "--json"], "exit_codes": [0, 2, 70]},
     "package": {"summary": "Package a passing combined build.", "arguments": ["--source-root", "--output-root", "--profile", "--build-dir", "--destination", "--json"], "exit_codes": [0, 2, 3, 70]},
     "analyse-history": {"summary": "Summarize recurring diagnostics in build history.", "arguments": ["--source-root", "--history-dir", "--json"], "exit_codes": [0, 2, 70]},
     "docs": {"summary": "Write or check contract-derived reference sections.", "arguments": ["--write", "--check", "--json"], "exit_codes": [0, 2, 3, 70]},
@@ -123,6 +124,13 @@ def parse_xparse_signature(spec: str) -> list[dict[str, Any]]:
             continue
         token = spec[index]
         index += 1
+        if token == "+":
+            # Long-argument modifier: changes \par handling, not arity.
+            continue
+        if token == "b":
+            # The environment body, collected for the begin code; it is the
+            # environment's content, not an argument an author passes.
+            continue
         position += 1
         if token == "m":
             result.append({"position": position, "specifier": "m", "required": True, "default": None})

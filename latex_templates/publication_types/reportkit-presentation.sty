@@ -62,6 +62,8 @@
   /reportkit/assertionslide/.is family,
   /reportkit/assertionslide/.cd,
   kicker/.store in=\rkpresentation@kicker,
+  takeaway/.store in=\rkpresentation@bartakeaway,
+  prompt/.store in=\rkpresentation@barprompt,
 }
 % The header's content, shared by measurement and placement so the two can
 % never disagree: optional kicker, the title in the given font, optional deck.
@@ -127,12 +129,18 @@
 % header: Beamer starts every frame body with \vskip-\parskip (it expects a
 % paragraph to follow), so a composition's header adds \parskip back; the
 % frame-title template runs in its own box and passes 0pt.
-\newcommand{\rkpresentation@placeheader}[3][\parskip]{%
+% Move to the theme's header origin from the top of the frame body.
+\newcommand{\rkpresentation@toorigin}[1][\parskip]{%
   \par
   \setlength{\rkpresentation@headerorigin}{\dimexpr\RKTokPresentationHeaderTop-(1in+\voffset+\topmargin+\headheight+\headsep)+#1\relax}%
   \ifdim\rkpresentation@headerorigin<0pt\setlength{\rkpresentation@headerorigin}{0pt}\fi
   \vspace*{\rkpresentation@headerorigin}%
   \nointerlineskip
+}
+\newcommand{\rkpresentation@placeheader}[3][\parskip]{%
+  % Expanded now, so a plain frame records its title, not \insertframetitle.
+  \protected@xdef\rkpresentation@pagetitle{#2}%
+  \rkpresentation@toorigin[#1]%
   \vbox to\rkpresentation@headerreserve{\rkpresentation@headercontent{\rkpresentation@fitfont}{#2}{#3}\vss}%
   \nointerlineskip
   \vskip\RKTokPresentationHeaderGap
@@ -223,16 +231,123 @@
   \vfill
 }
 
+% -----------------------------------------------------------------------------
+% Takeaway and prompt bar
+% -----------------------------------------------------------------------------
+% assertionslide and evidenceslide take takeaway={...} or prompt={...}: one
+% bar, one or two lines, whose bottom sits on the body bottom (the same y on
+% every frame), so it uses the lower part of a top-anchored frame instead of
+% leaving it empty. The bar is chrome, not evidence: it is placed at shipout
+% and logged as REPORTKIT-PRESENTATION-BAR so fill audits can exclude it.
+% Content that reaches into the bar is an error on the second pass.
+\let\rkpresentation@bartakeaway\@empty
+\let\rkpresentation@barprompt\@empty
+\newcommand{\rkpresentation@barlabel}{}
+\newcommand{\rkpresentation@bartext}{}
+\newsavebox{\rkpresentation@barbox}
+\newlength{\rkpresentation@barx}
+\newlength{\rkpresentation@barheight}
+\newcount\rkpresentation@barlines
+\newcounter{rkpresentation@bars}
+\newcommand{\rkpresentation@barerror}[2]{%
+  \PackageError{reportkit-presentation}{PRESENTATION_BAR_#1: #2}%
+    {See references/presentation-authoring.md, Takeaway and prompt bar.}%
+}
+% #1 the frame's prompt label (Predict on question frames, else Your turn).
+\newcommand{\rkpresentation@placebar}[1]{%
+  \ifx\rkpresentation@bartakeaway\@empty
+    \ifx\rkpresentation@barprompt\@empty
+      \let\rkpresentation@bartext\@empty
+    \else
+      \def\rkpresentation@barlabel{#1}%
+      \let\rkpresentation@bartext\rkpresentation@barprompt
+    \fi
+  \else
+    \ifx\rkpresentation@barprompt\@empty\else
+      \rkpresentation@barerror{CONFLICT}{a frame takes one bar: give takeaway
+        or prompt, not both}%
+    \fi
+    \def\rkpresentation@barlabel{Takeaway}%
+    \let\rkpresentation@bartext\rkpresentation@bartakeaway
+  \fi
+  \ifx\rkpresentation@bartext\@empty\else
+    \rkpresentation@buildbar
+    \rkpresentation@barmark
+    \global\rkpresentation@barx=\dimexpr(\paperwidth-\linewidth)/2\relax
+    \AddToHookNext{shipout/foreground}{%
+      \put(0,0){\hbox to 0pt{\kern\rkpresentation@barx
+        \raisebox{-\RKTokPresentationBodyBottom}[0pt][0pt]{\usebox{\rkpresentation@barbox}}\hss}}}%
+  \fi
+}
+\newcommand{\rkpresentation@buildbar}{%
+  \global\setbox\rkpresentation@barbox=\hbox{%
+    \setlength{\fboxsep}{\RKTokPresentationBarPadding}%
+    \colorbox{Surface}{\vbox{%
+      \hsize=\dimexpr\linewidth-2\fboxsep\relax
+      \parindent=0pt\parskip=0pt\leftskip=0pt\rightskip=0pt plus 1fil\parfillskip=0pt plus 1fil
+      \sffamily\RKTokPresentationBarFont\color{Ink}%
+      {\bfseries\color{Accent}\rkpresentation@barlabel}\enspace\rkpresentation@bartext\strut\par
+      \global\rkpresentation@barlines=\prevgraf
+    }}%
+  }%
+  % Bottom on the baseline: the bar's lower edge is the placement point.
+  \global\rkpresentation@barheight=\dimexpr\ht\rkpresentation@barbox+\dp\rkpresentation@barbox\relax
+  \global\setbox\rkpresentation@barbox=\hbox{\raisebox{\dp\rkpresentation@barbox}{\usebox{\rkpresentation@barbox}}}%
+  \ifnum\rkpresentation@barlines>2
+    \rkpresentation@barerror{TOO_LONG}{the \rkpresentation@barlabel\space bar
+      runs to \the\rkpresentation@barlines\space lines; a bar holds one or two.
+      Shorten it, or move the point into the slide}%
+  \fi
+  \typeout{REPORTKIT-PRESENTATION-BAR=page \the\c@page;
+    top \rkpresentation@mm{\RKTokPresentationBodyBottom-\rkpresentation@barheight}mm;
+    bottom \rkpresentation@mm{\RKTokPresentationBodyBottom}mm}%
+}
+% Content bottom, written at shipout; compared with the bar top on the next
+% pass when the stored bar height still matches.
+\newcommand{\rkpresentation@barcontentbottom}[3]{%
+  \expandafter\gdef\csname rkpresentation@barpos@#1\endcsname{{#2}{#3}}%
+}
+\AtBeginDocument{\immediate\write\@auxout{\string\providecommand\string\rkpresentation@barcontentbottom[3]{}}}
+\newcommand{\rkpresentation@barcheck}[2]{%
+  \ifdim#2sp=\rkpresentation@barheight
+    \ifdim#1sp<\dimexpr\paperheight-\RKTokPresentationBodyBottom+\rkpresentation@barheight+\RKTokPresentationBarGap\relax
+      \rkpresentation@barerror{COLLISION}{the content on page \the\c@page\space
+        reaches
+        \rkpresentation@mm{\paperheight-\RKTokPresentationBodyBottom+\rkpresentation@barheight+\RKTokPresentationBarGap-#1sp}\space mm
+        into the \rkpresentation@barlabel\space bar (and its
+        \rkpresentation@mm{\RKTokPresentationBarGap}\space mm gap). Cut the
+        content, or drop the bar on this frame}%
+    \fi
+  \fi
+}
+\newcommand{\rkpresentation@barmark}{%
+  \stepcounter{rkpresentation@bars}%
+  \edef\rkpresentation@barid{\arabic{rkpresentation@bars}}%
+  \ifcsname rkpresentation@barpos@\rkpresentation@barid\endcsname
+    \expandafter\expandafter\expandafter\rkpresentation@barcheck
+      \csname rkpresentation@barpos@\rkpresentation@barid\endcsname
+  \fi
+  \if@filesw
+    \par\savepos
+    \edef\rkpresentation@tmp{%
+      \write\@auxout{\string\rkpresentation@barcontentbottom
+        {\rkpresentation@barid}{\noexpand\the\noexpand\lastypos}%
+        {\number\rkpresentation@barheight}}}%
+    \rkpresentation@tmp
+  \fi
+}
+
 % <reportkit-contract>
-% {"kind":"composition","description":"Assertionslide","arguments":[{"name":"options","type":"options","description":"Optional key list; currently supports kicker={...}."},{"name":"assertion","type":"text","description":"The single working-slide assertion."},{"name":"deck","type":"text","description":"Optional short supporting sentence in the deck hierarchy."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_assertion_header","description":"The header starts at the theme's fixed header origin, is bounded by the theme's maximum header height, and is followed by the theme's header gap; body typography is not reduced to rescue an invalid assertion."},{"code":"fit_states","description":"The assertion resolves to standard, compact, or invalid; invalid emits PRESENTATION_ASSERTION_TOO_LONG."}],"example":"\\begin{frame}\n\\begin{assertionslide}[kicker={Parenting constitution}]{Six household rules prevent most major unforced errors.}[Agree on these before you are tired.]\nEvidence body.\n\\end{assertionslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
+% {"kind":"composition","description":"Assertionslide","arguments":[{"name":"options","type":"options","description":"Optional key list: kicker={...}; takeaway={...} for a Takeaway bar or prompt={...} for a Your turn bar (one of the two)."},{"name":"assertion","type":"text","description":"The single working-slide assertion."},{"name":"deck","type":"text","description":"Optional short supporting sentence in the deck hierarchy."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_assertion_header","description":"The header starts at the theme's fixed header origin, is bounded by the theme's maximum header height, and is followed by the theme's header gap; body typography is not reduced to rescue an invalid assertion."},{"code":"fit_states","description":"The assertion resolves to standard, compact, or invalid; invalid emits PRESENTATION_ASSERTION_TOO_LONG."},{"code":"one_bar","description":"takeaway={...} or prompt={...} adds one bar (one or two lines) whose bottom sits on the body bottom. Both keys emit PRESENTATION_BAR_CONFLICT; more than two lines emits PRESENTATION_BAR_TOO_LONG; content reaching into the bar or its gap emits PRESENTATION_BAR_COLLISION on the second TeX pass."}],"example":"\\begin{frame}\n\\begin{assertionslide}[kicker={Parenting constitution}]{Six household rules prevent most major unforced errors.}[Agree on these before you are tired.]\nEvidence body.\n\\end{assertionslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
 \NewDocumentEnvironment{assertionslide}{O{} m O{}}{%
   \RKTokPresentationSurface{content}%
-  \pgfkeys{/reportkit/assertionslide/.cd,kicker={},#1}%
+  \pgfkeys{/reportkit/assertionslide/.cd,kicker={},takeaway={},prompt={},#1}%
   \rkpresentation@fitassertion{#2}{#3}%
   \rkpresentation@placeheader{#2}{#3}%
   {\sffamily\RKTokPresentationBodyFont\color{Ink}}%
 }{%
+  \rkpresentation@placebar{Your turn}%
   \rkpresentation@anchortop
 }
 
@@ -241,6 +356,8 @@
 % </reportkit-contract>
 \NewDocumentEnvironment{referenceslide}{m O{}}{%
   \RKTokPresentationSurface{content}%
+  % Laid out as content, but exempt from speaker-note requirements.
+  \gdef\rkpresentation@pagesurface{reference}%
   \setcounter{rkpresentation@references}{0}%
   \def\rkpresentation@kicker{}%
   \rkpresentation@fitheader{#1}{}{warning}%
@@ -274,6 +391,8 @@
   /reportkit/evidenceslide/.is family,
   /reportkit/evidenceslide/.cd,
   role/.store in=\rkpresentation@evidencerole,
+  takeaway/.store in=\rkpresentation@bartakeaway,
+  prompt/.store in=\rkpresentation@barprompt,
 }
 \newcommand{\rkpresentation@evidencerole}{claim}
 \newcommand{\rkpresentation@evidencelabel}{}
@@ -292,6 +411,11 @@
 \newif\ifrkpresentation@answers
 \newif\ifrkpresentation@resolved
 \newcount\rkpresentation@questionframe
+% Frame whose question was answered in place (by the answer environment);
+% an answer/consequence frame right after it answers it a second time.
+\newcount\rkpresentation@answeredinframe
+\rkpresentation@answeredinframe=-2 % no frame yet (frame 1 must not look "next")
+\newif\ifrkpresentation@inquestion
 \newcommand{\rkpresentation@unanswered}{%
   \global\rkpresentation@questionpendingfalse
   \PackageError{reportkit-presentation}{PRESENTATION_QUESTION_UNANSWERED}{%
@@ -340,6 +464,12 @@
     \ifx\rkpresentation@evidencerole\rkpresentation@tmp\rkpresentation@answerstrue\fi
     \rkpresentation@resolvedfalse
     \ifrkpresentation@answers
+      \ifnum\value{framenumber}=\numexpr\rkpresentation@answeredinframe+1\relax
+        \PackageError{reportkit-presentation}{PRESENTATION_QUESTION_ANSWERED_TWICE}{%
+          The question on frame \the\rkpresentation@answeredinframe\space already
+          reveals its answer with the answer environment. Drop the in-frame
+          answer, or give this frame another role (claim or worked).}%
+      \fi
       \ifrkpresentation@questionpending
         \ifnum\value{framenumber}=\numexpr\rkpresentation@questionframe+1\relax
           \global\rkpresentation@questionpendingfalse
@@ -358,11 +488,11 @@
   \fi
 }
 % <reportkit-contract>
-% {"kind":"composition","description":"Evidenceslide","arguments":[{"name":"options","type":"options","description":"Optional key list; role=claim (default), question, answer, worked, or consequence. The role sets the header kicker and the label above the visual."},{"name":"headline","type":"text","description":"The claim, question, or instruction; content is the visual, separated from it by a rule and the role's label."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_claim_header","description":"The headline uses the assertion header (kicker from the role, standard or compact fit); a headline that fits neither emits PRESENTATION_ASSERTION_TOO_LONG."},{"code":"role_vocabulary","description":"role is one of claim (Claim/Evidence), question (Question/Case), answer (Answer/Check), worked (Worked example/Steps), consequence (Consequence/Evidence); any other value emits PRESENTATION_EVIDENCE_ROLE."},{"code":"question_answered_next_frame","description":"A question frame withholds its answer, and the very next frame must be an evidenceslide with role=answer or role=consequence; otherwise PRESENTATION_QUESTION_UNANSWERED. An answer frame that does not directly follow a question emits PRESENTATION_ANSWER_WITHOUT_QUESTION."},{"code":"role_wording","description":"Advisories: a claim headline ending in ? emits PRESENTATION_CLAIM_IS_QUESTION; a question headline not ending in ? emits PRESENTATION_QUESTION_NOT_PHRASED."}],"example":"\\begin{frame}\n\\begin{evidenceslide}[role=question]{Which input changed?}\nThe case, without its answer.\n\\end{evidenceslide}\n\\end{frame}\n\\begin{frame}\n\\begin{evidenceslide}[role=answer]{Only the edited close changed the output}\nThe resolved case.\n\\end{evidenceslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
+% {"kind":"composition","description":"Evidenceslide","arguments":[{"name":"options","type":"options","description":"Optional key list: role=claim (default), question, answer, worked, or consequence, which sets the header kicker and the label above the visual; takeaway={...} for a Takeaway bar or prompt={...} for a prompt bar labelled Predict on question frames and Your turn otherwise (one of the two)."},{"name":"headline","type":"text","description":"The claim, question, or instruction; content is the visual, separated from it by a rule and the role's label."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"bounded_claim_header","description":"The headline uses the assertion header (kicker from the role, standard or compact fit); a headline that fits neither emits PRESENTATION_ASSERTION_TOO_LONG."},{"code":"role_vocabulary","description":"role is one of claim (Claim/Evidence), question (Question/Case), answer (Answer/Check), worked (Worked example/Steps), consequence (Consequence/Evidence); any other value emits PRESENTATION_EVIDENCE_ROLE."},{"code":"question_answered_next_frame","description":"A question frame withholds its answer, and the very next frame must be an evidenceslide with role=answer or role=consequence; otherwise PRESENTATION_QUESTION_UNANSWERED. An answer frame that does not directly follow a question emits PRESENTATION_ANSWER_WITHOUT_QUESTION."},{"code":"role_wording","description":"Advisories: a claim headline ending in ? emits PRESENTATION_CLAIM_IS_QUESTION; a question headline not ending in ? emits PRESENTATION_QUESTION_NOT_PHRASED."},{"code":"one_bar","description":"takeaway={...} or prompt={...} adds one bar (one or two lines) whose bottom sits on the body bottom. Both keys emit PRESENTATION_BAR_CONFLICT; more than two lines emits PRESENTATION_BAR_TOO_LONG; content reaching into the bar or its gap emits PRESENTATION_BAR_COLLISION on the second TeX pass."}],"example":"\\begin{frame}\n\\begin{evidenceslide}[role=question]{Which input changed?}\nThe case, without its answer.\n\\end{evidenceslide}\n\\end{frame}\n\\begin{frame}\n\\begin{evidenceslide}[role=answer]{Only the edited close changed the output}\nThe resolved case.\n\\end{evidenceslide}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
 \NewDocumentEnvironment{evidenceslide}{O{} m}{%
   \RKTokPresentationSurface{content}%
-  \pgfkeys{/reportkit/evidenceslide/.cd,role=claim,#1}%
+  \pgfkeys{/reportkit/evidenceslide/.cd,role=claim,takeaway={},prompt={},#1}%
   \ifcsname rkpresentation@role@\rkpresentation@evidencerole\endcsname
     \expandafter\expandafter\expandafter\rkpresentation@setrolelabels
       \csname rkpresentation@role@\rkpresentation@evidencerole\endcsname
@@ -374,6 +504,13 @@
     \rkpresentation@setrolelabels{Claim}{Evidence}%
   \fi
   \rkpresentation@checkrole{#2}%
+  \xdef\rkpresentation@pagerole{\rkpresentation@evidencerole}%
+  \def\rkpresentation@tmp{question}%
+  \ifx\rkpresentation@evidencerole\rkpresentation@tmp
+    \rkpresentation@inquestiontrue
+  \else
+    \rkpresentation@inquestionfalse
+  \fi
   % The headline is a working-slide assertion, not a hero message: it uses
   % the same bounded header as assertionslide, with the role as the kicker.
   \rkpresentation@fitassertion{#2}{}%
@@ -391,7 +528,40 @@
   \vskip\dimexpr2mm-\parskip\relax
   {\sffamily\RKTokPresentationBodyFont\color{Ink}}%
 }{%
+  \def\rkpresentation@tmp{question}%
+  \ifx\rkpresentation@evidencerole\rkpresentation@tmp
+    \rkpresentation@placebar{Predict}%
+  \else
+    \rkpresentation@placebar{Your turn}%
+  \fi
   \rkpresentation@anchortop
+}
+
+% In-frame reveal: the answer to a question frame on the frame's second
+% overlay page. Its space is reserved on the first page (uncover, not
+% only), so nothing moves when it appears; the frame number, and so the
+% footer, is the same on both pages. Under Beamer's handout option the
+% overlays collapse and the frame prints once, with its answer.
+% <reportkit-contract>
+% {"kind":"composition","description":"Answer","arguments":[],"constraints":[{"code":"question_frame_only","description":"Valid only inside evidenceslide with role=question; elsewhere it emits PRESENTATION_ANSWER_OUTSIDE_QUESTION."},{"code":"reveal_on_second_page","description":"The answer is uncovered on the frame's second overlay page with its space reserved on the first, so the layout does not move. In handout mode (presentation.mode: handout) the frame prints once with the answer."},{"code":"answered_once","description":"An in-frame answer satisfies the question-answer rule; following it with an answer or consequence frame emits PRESENTATION_QUESTION_ANSWERED_TWICE."}],"example":"\\begin{frame}\n\\begin{evidenceslide}[role=question]{Which input changed?}\nThe case.\n\\begin{answer}\nOnly the edited close.\n\\end{answer}\n\\end{evidenceslide}\n\\end{frame}","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentEnvironment{answer}{}{%
+  \ifrkpresentation@inquestion
+    \global\rkpresentation@questionpendingfalse
+    \global\rkpresentation@answeredinframe=\value{framenumber}\relax
+  \else
+    \PackageError{reportkit-presentation}{PRESENTATION_ANSWER_OUTSIDE_QUESTION}{%
+      The answer environment reveals the answer to a question frame. Use it
+      inside evidenceslide with role=question.}%
+  \fi
+  \par
+  \begin{uncoverenv}<2->%
+  \vskip 2mm
+  {\sffamily\RKTokPresentationKickerFont\bfseries\color{Accent}\MakeUppercase{Answer}\par}%
+  \vskip 1mm
+}{%
+  \par
+  \end{uncoverenv}%
 }
 
 % -----------------------------------------------------------------------------
@@ -422,6 +592,48 @@
 }
 % Position within the current row; reset at every row break.
 \newcounter{rkpresentation@cardcolumn}
+% Equal-height rows. Each card's natural inner height is known only once it
+% is typeset, so every row writes its tallest card to the aux file and the
+% next pass sets every card in that row to that height (all ReportKit builds
+% run at least two TeX passes). Card bodies run once per pass, so numbered
+% ordinals and any side effects are not doubled.
+\newcounter{rkpresentation@cardgrids}
+\newcounter{rkpresentation@cardrow}
+\newlength{\rkpresentation@rowmax}
+\newlength{\rkpresentation@cardnatural}
+\newlength{\rkpresentation@cardrowheight}
+\newcommand{\rkpresentation@cardrowrecord}[3]{%
+  \expandafter\gdef\csname rkpresentation@cardrow@#1@#2\endcsname{#3}%
+}
+\AtBeginDocument{\immediate\write\@auxout{\string\providecommand\string\rkpresentation@cardrowrecord[3]{}}}
+\newcommand{\rkpresentation@cardrowend}{%
+  \if@filesw
+    \immediate\write\@auxout{\string\rkpresentation@cardrowrecord
+      {\arabic{rkpresentation@cardgrids}}{\arabic{rkpresentation@cardrow}}{\number\rkpresentation@rowmax}}%
+  \fi
+  \stepcounter{rkpresentation@cardrow}%
+  \global\rkpresentation@rowmax=0pt
+}
+% Grid bottom, written at shipout; checked on the next pass (warning only).
+\newcommand{\rkpresentation@cardgridbottom}[2]{%
+  \expandafter\gdef\csname rkpresentation@cardgridpos@#1\endcsname{#2}%
+}
+\AtBeginDocument{\immediate\write\@auxout{\string\providecommand\string\rkpresentation@cardgridbottom[2]{}}}
+\newcommand{\rkpresentation@cardgridmark}{%
+  \edef\rkpresentation@gridid{\arabic{rkpresentation@cardgrids}}%
+  \ifcsname rkpresentation@cardgridpos@\rkpresentation@gridid\endcsname
+    \ifdim\csname rkpresentation@cardgridpos@\rkpresentation@gridid\endcsname sp<\dimexpr\paperheight-\RKTokPresentationBodyBottom\relax
+      \PackageWarning{reportkit-presentation}{PRESENTATION_CARDGRID_OVERFLOW: card grid \rkpresentation@gridid\space on page \the\c@page\space ends
+        \rkpresentation@mm{\paperheight-\RKTokPresentationBodyBottom-\csname rkpresentation@cardgridpos@\rkpresentation@gridid\endcsname sp} mm below the body area. Shorten the cards or split the slide; card type is never reduced}%
+    \fi
+  \fi
+  \if@filesw
+    \savepos
+    \edef\rkpresentation@tmp{\write\@auxout{\string\rkpresentation@cardgridbottom
+      {\rkpresentation@gridid}{\noexpand\the\noexpand\lastypos}}}%
+    \rkpresentation@tmp
+  \fi
+}
 \newcommand{\rkpresentation@badcolumns}{%
   \PackageError{reportkit-presentation}{PRESENTATION_CARDGRID_COLUMNS}{%
     cardgrid supports only columns=2, columns=3, or columns=4.}%
@@ -440,7 +652,7 @@
 }
 
 % <reportkit-contract>
-% {"kind":"composition","description":"Cardgrid","arguments":[{"name":"options","type":"options","description":"columns=2, 3, or 4; optional default card variant."}],"constraints":[{"code":"supported_columns","description":"Only columns=2, columns=3, and columns=4 are supported; invalid values emit a hard diagnostic."},{"code":"theme_owned_density","description":"Gutters, padding, minimum height, rule weight, and text roles come from presentation tokens."},{"code":"grayscale_safe","description":"Variants use borders, rails, ordinals, or rule weight in addition to fill."},{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."}],"example":"\\begin{frame}\n\\begin{cardgrid}[columns=2,variant=surface]\n\\carditem[numbered]{Rule one}{Short evidence.}\n\\carditem[accent-rail]{Rule two}{Short evidence.}\n\\end{cardgrid}\n\\end{frame}","stability":"stable","since":"1.9.3"}
+% {"kind":"composition","description":"Cardgrid","arguments":[{"name":"options","type":"options","description":"columns=2, 3, or 4; optional default card variant."}],"constraints":[{"code":"supported_columns","description":"Only columns=2, columns=3, and columns=4 are supported; invalid values emit a hard diagnostic."},{"code":"theme_owned_density","description":"Gutters, padding, minimum height, rule weight, and text roles come from presentation tokens."},{"code":"grayscale_safe","description":"Variants use borders, rails, ordinals, or rule weight in addition to fill."},{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"equal_rows","description":"Every card in a row takes the height of the row's tallest card (and at least the theme minimum); the row heights are settled on the second TeX pass, so card bodies run once per pass."},{"code":"no_shrink_overflow","description":"A grid whose bottom falls below the body area emits the PRESENTATION_CARDGRID_OVERFLOW warning; card type is never reduced."}],"example":"\\begin{frame}\n\\begin{cardgrid}[columns=2,variant=surface]\n\\carditem[numbered]{Rule one}{Short evidence.}\n\\carditem[accent-rail]{Rule two}{Short evidence.}\n\\end{cardgrid}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
 \NewDocumentEnvironment{cardgrid}{O{}}{%
   \pgfkeys{/reportkit/cardgrid/.cd,columns=2,variant=surface,#1}%
@@ -451,12 +663,21 @@
   \fi\fi
   % Card width is derived from the theme-owned gutter, so a row of cards
   % always fills exactly the available measure under any slides theme.
-  \setlength{\rkpresentation@cardwidthlen}{\dimexpr(\linewidth-\RKTokPresentationCardGutter*(\rkpresentation@gridcolumns-1))/\rkpresentation@gridcolumns\relax}%
+  % \dimexpr rounds the division to the nearest sp, which can make a full
+  % row 1sp wider than \linewidth and wrap its last card; 1sp less per card
+  % keeps every row on one line.
+  \setlength{\rkpresentation@cardwidthlen}{\dimexpr(\linewidth-\RKTokPresentationCardGutter*(\rkpresentation@gridcolumns-1))/\rkpresentation@gridcolumns-1sp\relax}%
   \setcounter{rkpresentation@card}{0}%
   \setcounter{rkpresentation@cardcolumn}{0}%
+  \stepcounter{rkpresentation@cardgrids}%
+  \setcounter{rkpresentation@cardrow}{0}%
+  \global\rkpresentation@rowmax=0pt
   \par\noindent\ignorespaces
 }{%
+  % A partial last row still records its height.
+  \ifnum\value{rkpresentation@cardcolumn}>0 \rkpresentation@cardrowend\fi
   \par
+  \rkpresentation@cardgridmark
 }
 
 % <reportkit-contract>
@@ -505,14 +726,30 @@
       % not only for the space it reserves: short cards grow to it, longer
       % cards keep their natural height.
       \sbox{\rkpresentation@cardbox}{\parbox[t]{\rkpresentation@cardinnerwidth}{\rkpresentation@cardcontent{#2}{#3}}}%
-      \ifdim\dimexpr\ht\rkpresentation@cardbox+\dp\rkpresentation@cardbox\relax<\rkpresentation@cardinnerheight
-        \sbox{\rkpresentation@cardbox}{\parbox[t][\rkpresentation@cardinnerheight][t]{\rkpresentation@cardinnerwidth}{\rkpresentation@cardcontent{#2}{#3}}}%
+      \setlength{\rkpresentation@cardnatural}{\dimexpr\ht\rkpresentation@cardbox+\dp\rkpresentation@cardbox\relax}%
+      \ifdim\rkpresentation@cardnatural>\rkpresentation@rowmax
+        \global\rkpresentation@rowmax=\rkpresentation@cardnatural
+      \fi
+      % Row height: the tallest card of this row on the previous pass, the
+      % card's own height, and the theme minimum, whichever is largest.
+      \setlength{\rkpresentation@cardrowheight}{\rkpresentation@cardinnerheight}%
+      \ifdim\rkpresentation@cardnatural>\rkpresentation@cardrowheight
+        \setlength{\rkpresentation@cardrowheight}{\rkpresentation@cardnatural}%
+      \fi
+      \ifcsname rkpresentation@cardrow@\arabic{rkpresentation@cardgrids}@\arabic{rkpresentation@cardrow}\endcsname
+        \ifdim\csname rkpresentation@cardrow@\arabic{rkpresentation@cardgrids}@\arabic{rkpresentation@cardrow}\endcsname sp>\rkpresentation@cardrowheight
+          \setlength{\rkpresentation@cardrowheight}{\csname rkpresentation@cardrow@\arabic{rkpresentation@cardgrids}@\arabic{rkpresentation@cardrow}\endcsname sp}%
+        \fi
+      \fi
+      \ifdim\rkpresentation@cardnatural<\rkpresentation@cardrowheight
+        \sbox{\rkpresentation@cardbox}{\parbox[t][\rkpresentation@cardrowheight][t]{\rkpresentation@cardinnerwidth}{\rkpresentation@cardcontent{#2}{#3}}}%
       \fi
       \fcolorbox{\rkpresentation@cardrule}{\rkpresentation@cardfill}{\usebox{\rkpresentation@cardbox}}%
     }%
   \end{minipage}%
   \ifnum\value{rkpresentation@cardcolumn}=\rkpresentation@gridcolumns\relax
     \setcounter{rkpresentation@cardcolumn}{0}%
+    \rkpresentation@cardrowend
     \par\vspace{\RKTokPresentationCardGutter}%
   \fi
   % The end of an authored \carditem line must not become an interword
@@ -582,15 +819,642 @@
 }
 
 % -----------------------------------------------------------------------------
+% Code surface
+% -----------------------------------------------------------------------------
+% One code treatment for slides: a white box across the measure with a
+% hairline frame and a Muted left rail (visibly unlike a Surface card), mono
+% at the theme's code size, keywords in Accent. Code never wraps and never
+% shrinks: a line too wide for the box, or a block too tall for the frame,
+% is an error. slidecode is verbatim, so its frame needs [fragile].
+\RequirePackage{listings}
+\RequirePackage[most]{tcolorbox}
+\tcbset{
+  rk/slides/code/.style={
+    enhanced, breakable=false, width=\linewidth,
+    colback=white, colframe=Hairline, boxrule=\RKTokPresentationCardRuleWidth,
+    arc=0pt, outer arc=0pt,
+    left=\RKTokPresentationCardPadding, right=\RKTokPresentationCardPadding,
+    top=\RKTokPresentationCodePaddingY, bottom=\RKTokPresentationCodePaddingY,
+    borderline west={\RKTokPresentationCodeRailWidth}{0pt}{Muted},
+    before skip=0pt, after skip=0pt,
+  },
+}
+% Libertinus Mono has no bold or italic: emphasis is colour only.
+\lstdefinestyle{rkslides}{%
+  basicstyle=\ttfamily\RKTokPresentationCodeFont\color{Ink},
+  keywordstyle=\color{Accent},
+  commentstyle=\color{Muted},
+  stringstyle=\color{Ink},
+  showstringspaces=false,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=false,
+  tabsize=4,
+  frame=none,
+  xleftmargin=0pt, xrightmargin=0pt, aboveskip=0pt, belowskip=0pt,
+}
+% Inline code in running text and TikZ nodes.
+% <reportkit-contract>
+% {"kind":"command","description":"RKCode","arguments":[{"name":"code","type":"text","description":"A path, identifier, command or SQL keyword set inline in monospace."}],"constraints":[{"code":"inline_only","description":"Monospace in the theme's code colour at the surrounding size; for multi-line code use slidecode."}],"example":"Run \\RKCode{make check} before the build.","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentCommand{\RKCode}{m}{{\ttfamily\color{\RKTokPresentationCodeColor}#1}}
+\newcommand{\rkpresentation@codecommand}{}
+\newcommand{\rkpresentation@codeoutput}{}
+\newcommand{\rkpresentation@codelanguage}{}
+\newcommand{\rkpresentation@codecaption}{}
+\newcommand{\rkpresentation@codesource}{}
+\pgfkeys{
+  /reportkit/slidecode/.is family,
+  /reportkit/slidecode/.cd,
+  language/.store in=\rkpresentation@codelanguage,
+  command/.store in=\rkpresentation@codecommand,
+  output/.store in=\rkpresentation@codeoutput,
+  caption/.store in=\rkpresentation@codecaption,
+  source/.store in=\rkpresentation@codesource,
+}
+\newwrite\rkpresentation@codeout
+\newcounter{rkpresentation@slidecodes}
+\newcount\rkpresentation@codelines
+\newcount\rkpresentation@codewidest
+\newcount\rkpresentation@codewidestline
+\newcount\rkpresentation@codefit
+\newlength{\rkpresentation@codeinner}
+\newlength{\rkpresentation@codechar}
+\newlength{\rkpresentation@codetotal}
+\newsavebox{\rkpresentation@codebox}
+\newcommand{\rkpresentation@codeerror}[2]{%
+  \PackageError{reportkit-presentation}{PRESENTATION_CODE_#1: #2}%
+    {See references/presentation-authoring.md, Code on slides.}%
+}
+\ExplSyntaxOn
+\ior_new:N \g__rkpresentation_code_ior
+\str_const:Nx \c__rkpresentation_tab_str { \char_generate:nn { 9 } { 12 } }
+\cs_new_eq:NN \rkpresentation@tabchar \c__rkpresentation_tab_str
+% Lines and the widest line (in columns, tabs to the next stop of four) of the
+% captured file.
+\cs_new_protected:Npn \rkpresentation@codescan #1
+  {
+    \rkpresentation@codelines = 0 \scan_stop:
+    \rkpresentation@codewidest = 0 \scan_stop:
+    \rkpresentation@codewidestline = 0 \scan_stop:
+    \ior_open:Nn \g__rkpresentation_code_ior {#1}
+    \ior_str_map_inline:Nn \g__rkpresentation_code_ior
+      {
+        \advance \rkpresentation@codelines by 1 \scan_stop:
+        \str_set:Nn \l_tmpa_str {##1}
+        % A tab advances to the next multiple of four (listings' tabsize=4).
+        \int_zero:N \l_tmpa_int
+        \str_map_inline:Nn \l_tmpa_str
+          {
+            \str_if_eq:nVTF {####1} \c__rkpresentation_tab_str
+              { \int_add:Nn \l_tmpa_int { 4 - \int_mod:nn { \l_tmpa_int } { 4 } } }
+              { \int_incr:N \l_tmpa_int }
+          }
+        \int_compare:nNnT { \l_tmpa_int } > { \rkpresentation@codewidest }
+          {
+            \rkpresentation@codewidest = \l_tmpa_int \scan_stop:
+            \rkpresentation@codewidestline = \rkpresentation@codelines
+          }
+      }
+    \ior_close:N \g__rkpresentation_code_ior
+  }
+\ExplSyntaxOff
+% <reportkit-contract>
+% {"kind":"composition","description":"Slidecode: a verbatim code block on the slide code surface. \\begin{slidecode}[options] takes optional keys: language={Python|SQL|bash|...} (listings language; keywords in Accent), command={...} (a 'Run:' line above the code), output={...} (an 'Expected:' line below it), caption={...}, source={...} (the run-in 'Listing N.' caption line). The options are read by the environment itself (with the line end active), so a block without options still starts on the next line.","arguments":[],"constraints":[{"code":"fragile_frame","description":"The body is verbatim: the enclosing frame needs [fragile]."},{"code":"no_wrap_no_shrink","description":"Code is set at the theme's code font and never wrapped or scaled. A line wider than the box emits PRESENTATION_CODE_OVERFLOW naming the line and the characters that fit; a block whose bottom falls below the body area emits PRESENTATION_CODE_OVERFLOW on the second TeX pass."},{"code":"short_blocks","description":"More than eight lines emits the PRESENTATION_CODE_TOO_LONG warning: show the lines that matter and leave the rest to the handout."}],"example":"\\begin{frame}[fragile]\n\\begin{evidenceslide}{The check fails on the edited close}\n\\begin{slidecode}[language=Python,command={python check.py},output={exit 1}]\nassert closes == expected\n\\end{slidecode}\n\\end{evidenceslide}\n\\end{frame}","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentEnvironment{slidecode}{}{%
+  % The options are read here, not by xparse: with the line end active, a
+  % missing [ is seen as the end of the \begin line rather than letting the
+  % look-ahead read the first code line (as fancyvrb does for Verbatim).
+  \begingroup\catcode`\^^M=\active
+  \@ifnextchar[{\endgroup\rkpresentation@codebegin}{\endgroup\rkpresentation@codebegin[]}%
+}{\rkpresentation@codeend}
+\def\rkpresentation@codebegin[#1]{%
+  \pgfkeys{/reportkit/slidecode/.cd,language={},command={},output={},caption={},source={},#1}%
+  \stepcounter{rkpresentation@slidecodes}%
+  \edef\rkpresentation@codefile{\jobname-slidecode-\arabic{rkpresentation@slidecodes}.tmp}%
+  % Capture the body verbatim with fancyvrb's scanner (as codeblock's
+  % keep=auto path does): \@currenvir is slidecode, so the scan ends at the
+  % caller's \end{slidecode}.
+  \par
+  \@bsphack
+  \begingroup
+    \let\FV@EnvironName\relax
+    \def\FV@KeyValues{}%
+    \FV@UseKeyValues
+    \FV@DefineWhiteSpace
+    \def\FV@Space{\space}%
+    % Tabs are written as tabs (fancyvrb would write a fixed run of
+    % spaces): listings sets them to stops of four and the width scan below
+    % counts them the same way.
+    \let\FV@Tab\rkpresentation@tabchar
+    \def\FV@ProcessLine{\immediate\write\rkpresentation@codeout}%
+    \immediate\openout\rkpresentation@codeout\rkpresentation@codefile\relax
+    \let\FV@FontScanPrep\relax
+    \let\@noligs\relax
+    \FV@Scan
+}
+\newcommand{\rkpresentation@codeend}{%
+    \immediate\closeout\rkpresentation@codeout
+  \endgroup\@esphack
+  \rkpresentation@codescan{\rkpresentation@codefile}%
+  \ifnum\rkpresentation@codelines>8
+    \PackageWarning{reportkit-presentation}{PRESENTATION_CODE_TOO_LONG: slidecode \arabic{rkpresentation@slidecodes} has \the\rkpresentation@codelines\space lines; a slide shows eight at most. Keep the lines that matter and put the rest in the handout}%
+  \fi
+  % Width: mono, so the widest line is characters times one advance; the box's
+  % text width is the measure less padding and frame rules (the rail is
+  % drawn over the left rule, not beside it).
+  \setlength{\rkpresentation@codeinner}{\dimexpr\linewidth-\RKTokPresentationCardPadding-\RKTokPresentationCardPadding-\RKTokPresentationCardRuleWidth-\RKTokPresentationCardRuleWidth\relax}%
+  \settowidth{\rkpresentation@codechar}{\ttfamily\RKTokPresentationCodeFont M}%
+  \ifdim\dimexpr\rkpresentation@codewidest\rkpresentation@codechar\relax>\rkpresentation@codeinner
+    \rkpresentation@codefit=\numexpr\rkpresentation@codeinner/\rkpresentation@codechar\relax
+    \ifdim\dimexpr\rkpresentation@codefit\rkpresentation@codechar\relax>\rkpresentation@codeinner
+      \advance\rkpresentation@codefit\m@ne
+    \fi
+    \rkpresentation@codeerror{OVERFLOW}{line \the\rkpresentation@codewidestline\space of
+      slidecode \arabic{rkpresentation@slidecodes} is \the\rkpresentation@codewidest\space
+      characters; the box holds \the\rkpresentation@codefit. Shorten or split the line:
+      code on slides is never wrapped or scaled}%
+  \fi
+  \sbox{\rkpresentation@codebox}{%
+    \begin{tcolorbox}[rk/slides/code]%
+      \ifx\rkpresentation@codecommand\@empty\else
+        {\sffamily\RKTokPresentationAnnotationFont\bfseries\color{Muted}Run:}~%
+        {\ttfamily\RKTokPresentationCodeFont\color{Ink}\rkpresentation@codecommand}\par
+        \vskip 1mm{\color{Hairline}\hrule height\RKTokPresentationRuleWidth}\vskip 1mm
+      \fi
+      \edef\rkpresentation@tmp{\noexpand\lstinputlisting[style=rkslides%
+        \ifx\rkpresentation@codelanguage\@empty\else,language=\rkpresentation@codelanguage\fi]%
+        {\rkpresentation@codefile}}%
+      \rkpresentation@tmp
+      \ifx\rkpresentation@codeoutput\@empty\else
+        \par\vskip 1mm{\color{Hairline}\hrule height\RKTokPresentationRuleWidth}\vskip 1mm
+        {\sffamily\RKTokPresentationAnnotationFont\bfseries\color{Muted}Expected:}~%
+        {\ttfamily\RKTokPresentationCodeFont\color{Ink}\rkpresentation@codeoutput}\par
+      \fi
+    \end{tcolorbox}%
+  }%
+  \global\rkpresentation@codetotal=\dimexpr\ht\rkpresentation@codebox+\dp\rkpresentation@codebox\relax
+  \noindent\usebox{\rkpresentation@codebox}\par
+  \begingroup
+    \def\rk@slides@captioncounter{rkpresentation@listing}%
+    \def\rk@slides@captionname{Listing}%
+    \ifx\rkpresentation@codecaption\@empty\else
+      \vskip 1mm
+      \expandafter\RKDiagramCaption\expandafter{\rkpresentation@codecaption}%
+    \fi
+    \ifx\rkpresentation@codesource\@empty\else
+      \expandafter\RKDiagramSource\expandafter{\rkpresentation@codesource}%
+    \fi
+    \RKDiagramCaptionEnd
+  \endgroup
+  \rkpresentation@codemark
+}
+\newcounter{rkpresentation@listing}
+% Second-pass height check, as for slidetable: {y}{lines}{block height}.
+\newcommand{\rkpresentation@codebottom}[4]{%
+  \expandafter\gdef\csname rkpresentation@codepos@#1\endcsname{{#2}{#3}{#4}}%
+}
+\AtBeginDocument{\immediate\write\@auxout{\string\providecommand\string\rkpresentation@codebottom[4]{}}}
+\newcommand{\rkpresentation@codecheck}[3]{%
+  \ifnum#2=\rkpresentation@codelines
+    \ifdim#3sp=\rkpresentation@codetotal
+      \ifdim#1sp<\dimexpr\paperheight-\RKTokPresentationBodyBottom\relax
+        \rkpresentation@codeerror{OVERFLOW}{slidecode \arabic{rkpresentation@slidecodes}
+          ends \rkpresentation@mm{\paperheight-\RKTokPresentationBodyBottom-#1sp}\space mm
+          below the body area (\the\rkpresentation@codelines\space lines). Cut lines,
+          drop the command or output line, or give the code a frame of its own}%
+      \fi
+    \fi
+  \fi
+}
+\newcommand{\rkpresentation@codemark}{%
+  \edef\rkpresentation@codeid{\arabic{rkpresentation@slidecodes}}%
+  \ifcsname rkpresentation@codepos@\rkpresentation@codeid\endcsname
+    \expandafter\expandafter\expandafter\rkpresentation@codecheck
+      \csname rkpresentation@codepos@\rkpresentation@codeid\endcsname
+  \fi
+  \if@filesw
+    \savepos
+    \edef\rkpresentation@tmp{%
+      \write\@auxout{\string\rkpresentation@codebottom
+        {\rkpresentation@codeid}{\noexpand\the\noexpand\lastypos}%
+        {\the\rkpresentation@codelines}{\number\rkpresentation@codetotal}}}%
+    \rkpresentation@tmp
+  \fi
+}
+% Pandoc's highlighted code (Markdown decks) and the TeX codeblock primitive
+% take the same surface, font and palette. reportkit-pandoc is loaded after
+% the publication type, hence \AtBeginDocument (whose hook code takes a
+% single # for the redefined macros' parameters).
+\AtBeginDocument{%
+  \@ifpackageloaded{reportkit-pandoc}{%
+    \RecustomVerbatimEnvironment{Highlighting}{Verbatim}{commandchars=\\\{\},fontfamily=tt,formatcom=\RKTokPresentationCodeFont\color{Ink}}%
+    \renewenvironment{Shaded}{\par\begin{tcolorbox}[rk/slides/code]}{\end{tcolorbox}\par}%
+    \renewcommand{\KeywordTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\ControlFlowTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\ImportTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\DecValTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\FloatTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\BaseNTok}[1]{\textcolor{Accent}{#1}}%
+    \renewcommand{\CommentTok}[1]{\textcolor{Muted}{#1}}%
+    \renewcommand{\DocumentationTok}[1]{\textcolor{Muted}{#1}}%
+  }{}%
+  \lstdefinestyle{reportkit}{style=rkslides}%
+}
+
+% -----------------------------------------------------------------------------
+% Speaker notes sidecar
+% -----------------------------------------------------------------------------
+% \speakernote stores fields for the current frame; nothing reaches the page.
+% At each shipout one JSON line per page (frame number, title, role,
+% surface, note) goes to \jobname.rknotes.jsonl; the build folds overlay
+% pages into frames and writes <slug>-notes.json beside the PDF. The writes
+% are \immediate inside the shipout hook, so the page itself is unchanged.
+\newcommand{\rkpresentation@pagetitle}{}
+\newcommand{\rkpresentation@pagerole}{}
+\newcommand{\rkpresentation@pagesurface}{content}
+\newcommand{\rkpresentation@note@text}{}
+\newcommand{\rkpresentation@note@answer}{}
+\newcommand{\rkpresentation@note@failure}{}
+\newcommand{\rkpresentation@note@command}{}
+\newcommand{\rkpresentation@note@handout}{}
+\newif\ifrkpresentation@noteset
+\pgfkeys{
+  /reportkit/speakernote/.is family,
+  /reportkit/speakernote/.cd,
+  answer/.code={\gdef\rkpresentation@note@answer{#1}},
+  failure/.code={\gdef\rkpresentation@note@failure{#1}},
+  command/.code={\gdef\rkpresentation@note@command{#1}},
+  handout/.code={\gdef\rkpresentation@note@handout{#1}},
+}
+% Beamer typesets a frame body once per overlay page, so a note set on an
+% earlier overlay pass of the same frame is not a second note.
+\newcommand{\rkpresentation@noteslide}{0}
+% <reportkit-contract>
+% {"kind":"command","description":"Speakernote","arguments":[{"name":"fields","type":"options","description":"Optional keys: answer={...} (the expected answer), failure={...} (the common wrong answer or failure mode), command={...} (what to run live), handout={...} (text for the handout copy)."},{"name":"text","type":"text","description":"Free-text presenter notes for this frame."}],"constraints":[{"code":"not_rendered","description":"Nothing is drawn on the slide: the PDF is unchanged. The fields go to <slug>-notes.json beside the PDF, one entry per frame."},{"code":"one_per_frame","description":"A second \\speakernote in the same frame replaces the first and emits the PRESENTATION_NOTE_REPLACED warning."},{"code":"required_by_profile","description":"With presentation.require_notes: true, each content frame without a note is RK_NOTES_MISSING: a warning, or an error under the release and final profiles."}],"example":"\\speakernote[answer={Run B}, failure={Students pick run A because it is first.}]{Pause for predictions before revealing the answer.}","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentCommand{\speakernote}{O{} +m}{%
+  \ifrkpresentation@noteset
+    \ifnum\rkpresentation@noteslide=\beamer@slideinframe\relax
+      \PackageWarning{reportkit-presentation}{PRESENTATION_NOTE_REPLACED: a second \string\speakernote\space on frame \the\c@framenumber\space replaces the first}%
+    \fi
+  \fi
+  \global\rkpresentation@notesettrue
+  \xdef\rkpresentation@noteslide{\the\beamer@slideinframe}%
+  \pgfkeys{/reportkit/speakernote/.cd,#1}%
+  \gdef\rkpresentation@note@text{#2}%
+  \ignorespaces
+}
+\newwrite\rkpresentation@notesout
+\newif\ifrkpresentation@notesopen
+\AtBeginDocument{%
+  \if@filesw
+    \immediate\openout\rkpresentation@notesout=\jobname.rknotes.jsonl\relax
+    \global\rkpresentation@notesopentrue
+  \fi
+  % Record each page's surface role; plain frames stay "content".
+  \let\rkpresentation@origsurface\RKTokPresentationSurface
+  \renewcommand{\RKTokPresentationSurface}[1]{\gdef\rkpresentation@pagesurface{#1}\rkpresentation@origsurface{#1}}%
+  % Geometry and thresholds for the render-QA lints in reportkit inspect.
+  \typeout{REPORTKIT-PRESENTATION-LINT=margin-left \the\beamer@leftmargin;
+    margin-right \the\beamer@rightmargin;
+    body-bottom \the\dimexpr\RKTokPresentationBodyBottom\relax;
+    sparse-bottom \the\dimexpr\RKTokPresentationLintSparseBottom\relax;
+    sparse-words \RKTokPresentationLintSparseWords;
+    min-text \the\dimexpr\RKTokPresentationLintMinTextSize\relax}%
+}
+\ExplSyntaxOn
+\str_new:N \l__rkpresentation_json_str
+% A JSON string literal from a macro's tokens (stringified, then escaped).
+\cs_new_protected:Npn \rkpresentation@jsonstring #1#2
+  {
+    \str_set:Nx \l__rkpresentation_json_str { \exp_args:No \tl_to_str:n {#2} }
+    \exp_args:NNxx \str_replace_all:Nnn \l__rkpresentation_json_str
+      { \c_backslash_str } { \c_backslash_str \c_backslash_str }
+    \exp_args:NNnx \str_replace_all:Nnn \l__rkpresentation_json_str
+      { " } { \c_backslash_str " }
+    \tl_set:Nx #1 { " \l__rkpresentation_json_str " }
+  }
+\cs_new_protected:Npn \rkpresentation@writenote
+  {
+    \rkpresentation@jsonstring \l_tmpa_tl \rkpresentation@pagetitle
+    \rkpresentation@jsonstring \l_tmpb_tl \rkpresentation@pagerole
+    \rkpresentation@jsonstring \g_tmpa_tl \rkpresentation@pagesurface
+    \tl_set:Nx \l_tmpa_str
+      {
+        \c_left_brace_str "page" : \int_use:N \c@page ,~
+        "frame" : \int_use:N \c@framenumber ,~
+        "title" : \l_tmpa_tl ,~ "role" : \l_tmpb_tl ,~ "surface" : \g_tmpa_tl ,~
+        "note" :~
+      }
+    \ifrkpresentation@noteset
+      \rkpresentation@jsonstring \l_tmpb_tl \rkpresentation@note@text
+      \tl_put_right:Nx \l_tmpa_str { \c_left_brace_str "text" : \l_tmpb_tl }
+      \clist_map_inline:nn { answer, failure, command, handout }
+        {
+          \tl_if_empty:cF { rkpresentation@note@##1 }
+            {
+              \exp_args:NNc \rkpresentation@jsonstring \l_tmpb_tl { rkpresentation@note@##1 }
+              \tl_put_right:Nx \l_tmpa_str { ,~ "##1" : \l_tmpb_tl }
+            }
+        }
+      \tl_put_right:Nx \l_tmpa_str { \c_right_brace_str }
+    \else
+      \tl_put_right:Nn \l_tmpa_str { null }
+    \fi
+    \tl_put_right:Nx \l_tmpa_str { \c_right_brace_str }
+    \iow_now:Nx \rkpresentation@notesout { \l_tmpa_str }
+  }
+\ExplSyntaxOff
+\AddToHook{shipout/before}{%
+  \ifrkpresentation@notesopen\rkpresentation@writenote\fi
+  \typeout{REPORTKIT-PRESENTATION-PAGE=page \the\c@page; surface \rkpresentation@pagesurface}%
+  % Fields stay set across a frame's overlay pages; a new frame starts clean.
+  \gdef\rkpresentation@pagetitle{}\gdef\rkpresentation@pagerole{}%
+  \gdef\rkpresentation@pagesurface{content}%
+}
+% A frame's note is cleared when the next frame begins.
+\AddToHook{env/frame/before}{%
+  \global\rkpresentation@notesetfalse
+  \gdef\rkpresentation@note@text{}\gdef\rkpresentation@note@answer{}%
+  \gdef\rkpresentation@note@failure{}\gdef\rkpresentation@note@command{}%
+  \gdef\rkpresentation@note@handout{}%
+}
+
+% -----------------------------------------------------------------------------
+% Slide tables
+% -----------------------------------------------------------------------------
+% One theme-owned table treatment for slides: the first row is a header on an
+% Ink band, body rows sit on white, a hairline closes the table. Columns are
+% roles, not alignments: t text, n numeric (right; Libertinus figures are
+% tabular by default), i identifier (monospace, so b0/bo and E0004 read
+% unambiguously), c centred; l and r are accepted as t and n. Width is the
+% full measure (three or more columns) or the prose measure (two), always
+% flush left. The table font is a floor: a table that does not fit is an
+% error, never a smaller table.
+\RequirePackage{array}
+\newsavebox{\rkpresentation@tablebox}
+\newlength{\rkpresentation@tablebanddepth}
+\newlength{\rkpresentation@tablewidth}
+\newlength{\rkpresentation@tabletotal}
+\newlength{\rkpresentation@tablerowheight}
+\newcount\rkpresentation@tablerowcount
+\newif\ifrkpresentation@tablehead
+\newif\ifrkpresentation@measuring
+\newcounter{rkpresentation@slidetables}
+\newcommand{\rkpresentation@tablewidthmode}{auto}
+\newcommand{\rkpresentation@tablecaption}{}
+\newcommand{\rkpresentation@tablesource}{}
+\newcommand{\rkpresentation@tablenote}{}
+\newcommand{\rkpresentation@tableheadrow}{}
+\newcommand{\rkpresentation@tablebodyrows}{}
+\pgfkeys{
+  /reportkit/slidetable/.is family,
+  /reportkit/slidetable/.cd,
+  width/.store in=\rkpresentation@tablewidthmode,
+  caption/.store in=\rkpresentation@tablecaption,
+  source/.store in=\rkpresentation@tablesource,
+  note/.store in=\rkpresentation@tablenote,
+}
+\newcommand{\rkpresentation@tablecell}{%
+  \ifrkpresentation@tablehead
+    \RKTokPresentationTableHeadFont\bfseries\color{white}%
+  \else
+    \RKTokPresentationTableFont\color{Ink}%
+  \fi
+}
+\newcommand{\rkpresentation@tableid}{\ifrkpresentation@tablehead\else\ttfamily\fi}
+\newcommand{\rkpresentation@tableerror}[2]{%
+  \PackageError{reportkit-presentation}{PRESENTATION_TABLE_#1: #2}%
+    {See references/presentation-authoring.md, Slide tables.}%
+}
+\ExplSyntaxOn
+\tl_new:N \l__rkpresentation_table_spec_tl
+\int_new:N \l__rkpresentation_table_cols_int
+\seq_new:N \l__rkpresentation_table_rows_seq
+\tl_new:N \l__rkpresentation_table_head_tl
+% Column roles to an array preamble; counts the columns.
+\cs_new_protected:Npn \rkpresentation@tablespec #1
+  {
+    \tl_clear:N \l__rkpresentation_table_spec_tl
+    \int_zero:N \l__rkpresentation_table_cols_int
+    \tl_map_inline:nn {#1}
+      {
+        \int_incr:N \l__rkpresentation_table_cols_int
+        \str_case:nnF {##1}
+          {
+            {t} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}l } }
+            {l} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}l } }
+            {n} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}r } }
+            {r} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}r } }
+            {i} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell\rkpresentation@tableid}l } }
+            {c} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}c } }
+          }
+          {
+            \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}l }
+            \rkpresentation@tableerror{COLUMN}
+              { slidetable~column~roles~are~t,~n,~i~and~c~(l~and~r~are~accepted~as~t~and~n);~got~'##1'. }
+          }
+      }
+  }
+% Rows split at top-level \\; blank rows dropped. The first row is the
+% header; the rest are rejoined as the body. Counts the body rows.
+\cs_new_protected:Npn \rkpresentation@tablerows #1
+  {
+    \seq_set_split:Nnn \l__rkpresentation_table_rows_seq { \\ } {#1}
+    \seq_remove_all:Nn \l__rkpresentation_table_rows_seq { }
+    \seq_pop_left:NNF \l__rkpresentation_table_rows_seq \l__rkpresentation_table_head_tl
+      { \tl_clear:N \l__rkpresentation_table_head_tl }
+    \cs_set:Npx \rkpresentation@tableheadrow { \exp_not:V \l__rkpresentation_table_head_tl }
+    \cs_set:Npx \rkpresentation@tablebodyrows
+      { \seq_use:Nn \l__rkpresentation_table_rows_seq { \\ } }
+    \rkpresentation@tablerowcount = \seq_count:N \l__rkpresentation_table_rows_seq \scan_stop:
+  }
+\cs_new:Npn \rkpresentation@tablecols { \int_use:N \l__rkpresentation_table_cols_int }
+\cs_new_protected:Npn \rkpresentation@tablesetpreamble
+  { \tl_set_eq:NN \rkpresentation@tablepreamble \l__rkpresentation_table_spec_tl }
+% Millimetres, one decimal, from a dimension.
+\cs_new:Npn \rkpresentation@mm #1 { \fp_eval:n { round( \dim_to_fp:n {#1} / \dim_to_fp:n {1mm} , 1) } }
+% Rows that still fit: rows - ceil(overflow / row height), at least 0.
+\cs_new:Npn \rkpresentation@rowsthatfit #1#2#3
+  { \int_max:nn { 0 } { #1 - \fp_eval:n { ceil( \dim_to_fp:n {#2} / \dim_to_fp:n {#3} ) } } }
+\ExplSyntaxOff
+\newcommand{\rkpresentation@tablepreamble}{}
+% #1 preamble, #2 environment (tabular / tabular*), #3 width (tabular*),
+% #4 0 for the whole table (1 sets the header row alone).
+\newcommand{\rkpresentation@tablealign}[4]{%
+  \global\rkpresentation@tableheadtrue
+  \ifstrequal{#2}{tabular*}%
+    {\begin{tabular*}{#3}[t]{@{\hspace{\tabcolsep}\extracolsep{\fill}}#1@{\hspace{\tabcolsep}}}}%
+    {\begin{tabular}[t]{@{\hspace{\tabcolsep}}#1@{\hspace{\tabcolsep}}}}%
+    \rkpresentation@tableheadrow\\%
+    \noalign{\global\rkpresentation@tableheadfalse}%
+    \ifnum#4=0 \expandafter\rkpresentation@tablebodyrows\fi
+  \ifstrequal{#2}{tabular*}{\end{tabular*}}{\end{tabular}}%
+}
+\newcount\rkpresentation@keycount
+\newcount\rkpresentation@keypage
+% <reportkit-contract>
+% {"kind":"command","description":"RKKey","arguments":[{"name":"value","type":"text","description":"The one cell, figure or phrase the slide is about."}],"constraints":[{"code":"one_key_per_frame","description":"One key per frame; a second \\RKKey on the same page emits the PRESENTATION_KEY_MULTIPLE warning."},{"code":"not_colour_alone","description":"Marks with a filled Accent band and bold white text, so the emphasis survives greyscale and colour-vision differences; identifiers in monospace stay regular weight."}],"example":"E0004 & 98.26 & \\RKKey{99.26} \\\\","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentCommand{\RKKey}{m}{%
+  \ifrkpresentation@measuring\else
+    \ifnum\rkpresentation@keypage=\c@page
+      \global\advance\rkpresentation@keycount\@ne
+    \else
+      \global\rkpresentation@keypage=\c@page
+      \global\rkpresentation@keycount=\@ne
+    \fi
+    \ifnum\rkpresentation@keycount=\tw@
+      \PackageWarning{reportkit-presentation}{PRESENTATION_KEY_MULTIPLE: more than one \string\RKKey\space on page \the\c@page; a slide has one key}%
+    \fi
+  \fi
+  \begingroup
+    \setlength{\fboxsep}{.6mm}%
+    \kern-\fboxsep
+    \colorbox{Accent}{\color{white}%
+      \edef\rkpresentation@family{\f@family}%
+      \edef\rkpresentation@ttfamily{\ttdefault}%
+      \ifx\rkpresentation@family\rkpresentation@ttfamily\else\bfseries\fi
+      \strut#1}%
+    \kern-\fboxsep
+  \endgroup
+}
+% <reportkit-contract>
+% {"kind":"command","description":"RKKeyNote","arguments":[{"name":"note","type":"text","description":"Short annotation naming what the key shows, for example 'Highlighted: the edited close'."}],"constraints":[{"code":"run_in_caption","description":"Set as a run-in prefix on the next caption line ('note · Table N. caption'); with no caption it stands alone in the caption style."}],"example":"\\RKKeyNote{Highlighted: the edited close}","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentCommand{\RKKeyNote}{m}{\gdef\rk@slides@captionprefix{#1}}
+% Stored position of each table's bottom from the previous pass:
+% {y from the page bottom (sp)}{body rows}{table height (sp)}.
+\newcommand{\rkpresentation@tablebottom}[4]{%
+  \expandafter\gdef\csname rkpresentation@tablepos@#1\endcsname{{#2}{#3}{#4}}%
+}
+\newcommand{\rkpresentation@tablecheck}[3]{%
+  % Only judge a layout that matches this pass; otherwise the next pass will.
+  \ifnum#2=\rkpresentation@tablerowcount
+    \ifdim#3sp=\rkpresentation@tabletotal
+      \ifdim#1sp<\dimexpr\paperheight-\RKTokPresentationBodyBottom\relax
+        \rkpresentation@tableerror{OVERFLOW}{%
+          Table \arabic{rkpresentation@slidetables} ends
+          \rkpresentation@mm{\paperheight-\RKTokPresentationBodyBottom-#1sp}\space mm
+          below the body area: it has \the\rkpresentation@tablerowcount\space body rows and
+          at most
+          \rkpresentation@rowsthatfit{\rkpresentation@tablerowcount}{\paperheight-\RKTokPresentationBodyBottom-#1sp}{\rkpresentation@tablerowheight}
+          fit on this frame. Split the rows across frames, reshape the table (for
+          example one row per entity), or cut columns. slidetable never sets a
+          table below the theme's table font}%
+      \fi
+    \fi
+  \fi
+}
+% <reportkit-contract>
+% {"kind":"composition","description":"Slidetable","arguments":[{"name":"options","type":"options","description":"Optional keys: width=auto|full|prose (auto is full for three or more columns, prose for two), caption={...}, source={...}, note={...} (a run-in annotation before the caption, as \\RKKeyNote)."},{"name":"columns","type":"text","description":"One role letter per column: t text, n numeric (right-aligned), i identifier (monospace), c centred; l and r are accepted as t and n."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; place it in a frame or a composition such as evidenceslide or fullvisual."},{"code":"header_row","description":"The first row is the header: bold, white on the Ink band. Body rows follow without vertical rules or striping, closed by a hairline."},{"code":"table_font_floor","description":"Cells use the theme's table font and are never scaled; there is no resizebox path."},{"code":"no_overflow","description":"A table wider than its measure, or whose bottom (with its caption line) falls below the body area, emits PRESENTATION_TABLE_OVERFLOW naming the rows that fit; the check runs on the second TeX pass."},{"code":"run_in_caption","description":"caption and source keys produce the run-in line 'Table N. caption · Source: ...' under the table."}],"example":"\\begin{frame}\n\\begin{evidenceslide}{The edited close moves one return}\n\\begin{slidetable}[caption={Closes by entity.},source={Synthetic record.}]{i n n}\nEntity & Run A & Run B \\\\\nE0004 & 98.26 & \\RKKey{99.26} \\\\\n\\end{slidetable}\n\\end{evidenceslide}\n\\end{frame}","stability":"experimental","since":"1.11.0"}
+% </reportkit-contract>
+\NewDocumentEnvironment{slidetable}{O{} m +b}{%
+  \pgfkeys{/reportkit/slidetable/.cd,width=auto,caption={},source={},note={},#1}%
+  \stepcounter{rkpresentation@slidetables}%
+  \rkpresentation@tablespec{#2}%
+  \rkpresentation@tablerows{#3}%
+  \ifdefstring{\rkpresentation@tablewidthmode}{auto}{%
+    \ifnum\rkpresentation@tablecols>2 \def\rkpresentation@tablewidthmode{full}%
+    \else\def\rkpresentation@tablewidthmode{prose}\fi
+  }{}%
+  \ifdefstring{\rkpresentation@tablewidthmode}{prose}{%
+    \setlength{\rkpresentation@tablewidth}{\RKTokPresentationProseWidth}%
+    \ifdim\rkpresentation@tablewidth>\linewidth\setlength{\rkpresentation@tablewidth}{\linewidth}\fi
+  }{%
+    \ifdefstring{\rkpresentation@tablewidthmode}{full}{}{%
+      \rkpresentation@tableerror{WIDTH}{slidetable width must be auto, full or prose.}}%
+    \setlength{\rkpresentation@tablewidth}{\linewidth}%
+  }%
+  \rkpresentation@tablesetpreamble
+  \par
+  \begingroup
+    \sffamily\RKTokPresentationTableFont
+    \renewcommand{\arraystretch}{\RKTokPresentationTableRowStretch}%
+    \setlength{\tabcolsep}{\RKTokPresentationTableColSep}%
+    % Natural width: the floor check. Measuring mode keeps \RKKey quiet.
+    \global\rkpresentation@measuringtrue
+    \sbox{\rkpresentation@tablebox}{\rkpresentation@tablebuild{tabular}{}{0}}%
+    \ifdim\wd\rkpresentation@tablebox>\rkpresentation@tablewidth
+      \rkpresentation@tableerror{OVERFLOW}{%
+        Table \arabic{rkpresentation@slidetables} needs
+        \rkpresentation@mm{\wd\rkpresentation@tablebox}\space mm at the table font but
+        its measure is \rkpresentation@mm{\rkpresentation@tablewidth}\space mm. Cut or
+        shorten columns, or move the table to a frame of its own.}%
+    \fi
+    \global\rkpresentation@measuringfalse
+    \sbox{\rkpresentation@tablebox}{\rkpresentation@tablebuild{tabular*}{\rkpresentation@tablewidth}{0}}%
+    \global\rkpresentation@tabletotal=\dimexpr\ht\rkpresentation@tablebox+\dp\rkpresentation@tablebox\relax
+    % The [t] table's height is the header's strut height; the band adds
+    % the strut depth (array sets struts at .7/.3 of the stretched baseline).
+    \rkpresentation@tablebanddepth=\RKTokPresentationTableRowStretch\dimexpr.3\baselineskip\relax
+    \ifnum\rkpresentation@tablerowcount>0
+      \global\rkpresentation@tablerowheight=\dimexpr(\rkpresentation@tabletotal-\ht\rkpresentation@tablebox-\rkpresentation@tablebanddepth)/\rkpresentation@tablerowcount\relax
+    \else
+      \global\rkpresentation@tablerowheight=\baselineskip
+    \fi
+    \noindent\vbox{%
+      \hbox{\rlap{\color{Ink}\vrule width\rkpresentation@tablewidth
+          height\ht\rkpresentation@tablebox depth\rkpresentation@tablebanddepth}%
+        \usebox{\rkpresentation@tablebox}}%
+      \nointerlineskip
+      \hbox{\color{Hairline}\vrule width\rkpresentation@tablewidth height .5pt depth 0pt}%
+    }\par
+  \endgroup
+  \ifx\rkpresentation@tablenote\@empty\else
+    \expandafter\RKKeyNote\expandafter{\rkpresentation@tablenote}%
+  \fi
+  \begingroup
+    \def\rk@slides@captioncounter{table}%
+    \def\rk@slides@captionname{Table}%
+    \ifx\rkpresentation@tablecaption\@empty\else
+      \vskip 1mm
+      \expandafter\RKDiagramCaption\expandafter{\rkpresentation@tablecaption}%
+    \fi
+    \ifx\rkpresentation@tablesource\@empty\else
+      \expandafter\RKDiagramSource\expandafter{\rkpresentation@tablesource}%
+    \fi
+    \RKDiagramCaptionEnd
+  \endgroup
+  \rkpresentation@tablemark
+}{}
+% Write this table's bottom (after its caption line) to the aux file at
+% shipout; compare the previous pass's value now.
+\newcommand{\rkpresentation@tablemark}{%
+  \edef\rkpresentation@tableid{\arabic{rkpresentation@slidetables}}%
+  \ifcsname rkpresentation@tablepos@\rkpresentation@tableid\endcsname
+    \expandafter\expandafter\expandafter\rkpresentation@tablecheck
+      \csname rkpresentation@tablepos@\rkpresentation@tableid\endcsname
+  \fi
+  \if@filesw
+    \savepos
+    \edef\rkpresentation@tmp{%
+      \write\@auxout{\string\rkpresentation@tablebottom
+        {\rkpresentation@tableid}{\noexpand\the\noexpand\lastypos}%
+        {\the\rkpresentation@tablerowcount}{\number\rkpresentation@tabletotal}}}%
+    \rkpresentation@tmp
+  \fi
+}
+\AtBeginDocument{\immediate\write\@auxout{\string\providecommand\string\rkpresentation@tablebottom[4]{}}}
+\newcommand{\rkpresentation@tablebuild}[3]{%
+  \expandafter\rkpresentation@tablealign\expandafter{\rkpresentation@tablepreamble}{#1}{#2}{#3}%
+}
+
+% -----------------------------------------------------------------------------
 % Full visual (shared implementation; also backs architectureslide)
 % -----------------------------------------------------------------------------
 % reportkit-contract: internal
 \NewDocumentCommand{\rkpresentation@fullvisual@start}{O{} O{}}{%
-  \par
+  % A full visual has no header: its top sits at the header origin, where a
+  % working frame's title would start, not at the canvas edge.
+  \rkpresentation@toorigin
   \centering
 }
-% The visual sits at the top of the frame's body with its run-in caption and
-% source line directly beneath it, not pushed to the frame bottom.
+% The visual sits at the top of the frame's body (the header origin) with
+% its run-in caption and source line directly beneath it, not pushed to the
+% frame bottom.
 % reportkit-contract: internal
 \NewDocumentCommand{\rkpresentation@fullvisual@end}{O{} O{}}{%
   \par
@@ -621,12 +1485,22 @@
 % -----------------------------------------------------------------------------
 % Two-column comparison and three-part argument
 % -----------------------------------------------------------------------------
+% Every column opens with the same heading role, so the columns align on the
+% first baseline ([t]), and the row starts where a paragraph would: Beamer's
+% [T] raises column content by 1ex and relies on interline glue, which the
+% bounded headers suppress, so [T] columns rode 3.2 mm up into the header
+% (over the evidence label on evidenceslide). A box added in vertical mode
+% also gets no \parskip, which a paragraph would, so add it here.
+\newcommand{\rkpresentation@headingcolumns}{%
+  \par\vskip\parskip
+  \begin{columns}[t,onlytextwidth]%
+}
 % <reportkit-contract>
 % {"kind":"composition","description":"Comparison","arguments":[],"constraints":[{"code":"exactly_two_columns","description":"Content must be exactly two \\comparisoncolumn calls."},{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."}],"example":"\\begin{frame}\n\\begin{comparison}\n\\comparisoncolumn{Example}{Example}\n\\comparisoncolumn{Example}{Example}\n\\end{comparison}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
 \NewDocumentEnvironment{comparison}{}{%
   \RKTokPresentationSurface{content}%
-  \begin{columns}[T,onlytextwidth]
+  \rkpresentation@headingcolumns
 }{%
   \end{columns}
 }
@@ -650,7 +1524,7 @@
 % </reportkit-contract>
 \NewDocumentEnvironment{threepart}{}{%
   \RKTokPresentationSurface{content}%
-  \begin{columns}[T,onlytextwidth]
+  \rkpresentation@headingcolumns
 }{%
   \end{columns}
 }
