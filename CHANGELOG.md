@@ -7,6 +7,9 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- Equal-height card rows: every card in a `cardgrid` row takes the height
+  of the row's tallest card (settled on the second TeX pass), and a grid
+  below the body area logs `PRESENTATION_CARDGRID_OVERFLOW`.
 - Speaker notes: `\speakernote[answer=…,failure=…,command=…,handout=…]{text}`
   in a frame draws nothing; the build writes `<slug>-notes.json` beside the
   PDF (one entry per frame, overlay pages folded), and `reportkit notes`
@@ -262,6 +265,8 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- Two-column card grids no longer stack one card per row: the card width
+  is truncated so a full row is not 1sp wider than the measure.
 - Slide bullet lists rendered with no visible markers, and any `enumerate`
   list on a slide stopped the build with "TeX capacity exceeded": enumitem
   (loaded by `reportkit-core`) replaces Beamer's lists but read label macros

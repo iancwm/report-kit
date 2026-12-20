@@ -588,6 +588,48 @@
 }
 % Position within the current row; reset at every row break.
 \newcounter{rkpresentation@cardcolumn}
+% Equal-height rows. Each card's natural inner height is known only once it
+% is typeset, so every row writes its tallest card to the aux file and the
+% next pass sets every card in that row to that height (all ReportKit builds
+% run at least two TeX passes). Card bodies run once per pass, so numbered
+% ordinals and any side effects are not doubled.
+\newcounter{rkpresentation@cardgrids}
+\newcounter{rkpresentation@cardrow}
+\newlength{\rkpresentation@rowmax}
+\newlength{\rkpresentation@cardnatural}
+\newlength{\rkpresentation@cardrowheight}
+\newcommand{\rkpresentation@cardrowrecord}[3]{%
+  \expandafter\gdef\csname rkpresentation@cardrow@#1@#2\endcsname{#3}%
+}
+\AtBeginDocument{\immediate\write\@auxout{\string\providecommand\string\rkpresentation@cardrowrecord[3]{}}}
+\newcommand{\rkpresentation@cardrowend}{%
+  \if@filesw
+    \immediate\write\@auxout{\string\rkpresentation@cardrowrecord
+      {\arabic{rkpresentation@cardgrids}}{\arabic{rkpresentation@cardrow}}{\number\rkpresentation@rowmax}}%
+  \fi
+  \stepcounter{rkpresentation@cardrow}%
+  \global\rkpresentation@rowmax=0pt
+}
+% Grid bottom, written at shipout; checked on the next pass (warning only).
+\newcommand{\rkpresentation@cardgridbottom}[2]{%
+  \expandafter\gdef\csname rkpresentation@cardgridpos@#1\endcsname{#2}%
+}
+\AtBeginDocument{\immediate\write\@auxout{\string\providecommand\string\rkpresentation@cardgridbottom[2]{}}}
+\newcommand{\rkpresentation@cardgridmark}{%
+  \edef\rkpresentation@gridid{\arabic{rkpresentation@cardgrids}}%
+  \ifcsname rkpresentation@cardgridpos@\rkpresentation@gridid\endcsname
+    \ifdim\csname rkpresentation@cardgridpos@\rkpresentation@gridid\endcsname sp<\dimexpr\paperheight-\RKTokPresentationBodyBottom\relax
+      \PackageWarning{reportkit-presentation}{PRESENTATION_CARDGRID_OVERFLOW: card grid \rkpresentation@gridid\space on page \the\c@page\space ends
+        \rkpresentation@mm{\paperheight-\RKTokPresentationBodyBottom-\csname rkpresentation@cardgridpos@\rkpresentation@gridid\endcsname sp} mm below the body area. Shorten the cards or split the slide; card type is never reduced}%
+    \fi
+  \fi
+  \if@filesw
+    \savepos
+    \edef\rkpresentation@tmp{\write\@auxout{\string\rkpresentation@cardgridbottom
+      {\rkpresentation@gridid}{\noexpand\the\noexpand\lastypos}}}%
+    \rkpresentation@tmp
+  \fi
+}
 \newcommand{\rkpresentation@badcolumns}{%
   \PackageError{reportkit-presentation}{PRESENTATION_CARDGRID_COLUMNS}{%
     cardgrid supports only columns=2, columns=3, or columns=4.}%
@@ -606,7 +648,7 @@
 }
 
 % <reportkit-contract>
-% {"kind":"composition","description":"Cardgrid","arguments":[{"name":"options","type":"options","description":"columns=2, 3, or 4; optional default card variant."}],"constraints":[{"code":"supported_columns","description":"Only columns=2, columns=3, and columns=4 are supported; invalid values emit a hard diagnostic."},{"code":"theme_owned_density","description":"Gutters, padding, minimum height, rule weight, and text roles come from presentation tokens."},{"code":"grayscale_safe","description":"Variants use borders, rails, ordinals, or rule weight in addition to fill."},{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."}],"example":"\\begin{frame}\n\\begin{cardgrid}[columns=2,variant=surface]\n\\carditem[numbered]{Rule one}{Short evidence.}\n\\carditem[accent-rail]{Rule two}{Short evidence.}\n\\end{cardgrid}\n\\end{frame}","stability":"stable","since":"1.9.3"}
+% {"kind":"composition","description":"Cardgrid","arguments":[{"name":"options","type":"options","description":"columns=2, 3, or 4; optional default card variant."}],"constraints":[{"code":"supported_columns","description":"Only columns=2, columns=3, and columns=4 are supported; invalid values emit a hard diagnostic."},{"code":"theme_owned_density","description":"Gutters, padding, minimum height, rule weight, and text roles come from presentation tokens."},{"code":"grayscale_safe","description":"Variants use borders, rails, ordinals, or rule weight in addition to fill."},{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."},{"code":"equal_rows","description":"Every card in a row takes the height of the row's tallest card (and at least the theme minimum); the row heights are settled on the second TeX pass, so card bodies run once per pass."},{"code":"no_shrink_overflow","description":"A grid whose bottom falls below the body area emits the PRESENTATION_CARDGRID_OVERFLOW warning; card type is never reduced."}],"example":"\\begin{frame}\n\\begin{cardgrid}[columns=2,variant=surface]\n\\carditem[numbered]{Rule one}{Short evidence.}\n\\carditem[accent-rail]{Rule two}{Short evidence.}\n\\end{cardgrid}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
 \NewDocumentEnvironment{cardgrid}{O{}}{%
   \pgfkeys{/reportkit/cardgrid/.cd,columns=2,variant=surface,#1}%
@@ -617,12 +659,21 @@
   \fi\fi
   % Card width is derived from the theme-owned gutter, so a row of cards
   % always fills exactly the available measure under any slides theme.
-  \setlength{\rkpresentation@cardwidthlen}{\dimexpr(\linewidth-\RKTokPresentationCardGutter*(\rkpresentation@gridcolumns-1))/\rkpresentation@gridcolumns\relax}%
+  % \dimexpr rounds the division to the nearest sp, which can make a full
+  % row 1sp wider than \linewidth and wrap its last card; 1sp less per card
+  % keeps every row on one line.
+  \setlength{\rkpresentation@cardwidthlen}{\dimexpr(\linewidth-\RKTokPresentationCardGutter*(\rkpresentation@gridcolumns-1))/\rkpresentation@gridcolumns-1sp\relax}%
   \setcounter{rkpresentation@card}{0}%
   \setcounter{rkpresentation@cardcolumn}{0}%
+  \stepcounter{rkpresentation@cardgrids}%
+  \setcounter{rkpresentation@cardrow}{0}%
+  \global\rkpresentation@rowmax=0pt
   \par\noindent\ignorespaces
 }{%
+  % A partial last row still records its height.
+  \ifnum\value{rkpresentation@cardcolumn}>0 \rkpresentation@cardrowend\fi
   \par
+  \rkpresentation@cardgridmark
 }
 
 % <reportkit-contract>
@@ -671,14 +722,30 @@
       % not only for the space it reserves: short cards grow to it, longer
       % cards keep their natural height.
       \sbox{\rkpresentation@cardbox}{\parbox[t]{\rkpresentation@cardinnerwidth}{\rkpresentation@cardcontent{#2}{#3}}}%
-      \ifdim\dimexpr\ht\rkpresentation@cardbox+\dp\rkpresentation@cardbox\relax<\rkpresentation@cardinnerheight
-        \sbox{\rkpresentation@cardbox}{\parbox[t][\rkpresentation@cardinnerheight][t]{\rkpresentation@cardinnerwidth}{\rkpresentation@cardcontent{#2}{#3}}}%
+      \setlength{\rkpresentation@cardnatural}{\dimexpr\ht\rkpresentation@cardbox+\dp\rkpresentation@cardbox\relax}%
+      \ifdim\rkpresentation@cardnatural>\rkpresentation@rowmax
+        \global\rkpresentation@rowmax=\rkpresentation@cardnatural
+      \fi
+      % Row height: the tallest card of this row on the previous pass, the
+      % card's own height, and the theme minimum, whichever is largest.
+      \setlength{\rkpresentation@cardrowheight}{\rkpresentation@cardinnerheight}%
+      \ifdim\rkpresentation@cardnatural>\rkpresentation@cardrowheight
+        \setlength{\rkpresentation@cardrowheight}{\rkpresentation@cardnatural}%
+      \fi
+      \ifcsname rkpresentation@cardrow@\arabic{rkpresentation@cardgrids}@\arabic{rkpresentation@cardrow}\endcsname
+        \ifdim\csname rkpresentation@cardrow@\arabic{rkpresentation@cardgrids}@\arabic{rkpresentation@cardrow}\endcsname sp>\rkpresentation@cardrowheight
+          \setlength{\rkpresentation@cardrowheight}{\csname rkpresentation@cardrow@\arabic{rkpresentation@cardgrids}@\arabic{rkpresentation@cardrow}\endcsname sp}%
+        \fi
+      \fi
+      \ifdim\rkpresentation@cardnatural<\rkpresentation@cardrowheight
+        \sbox{\rkpresentation@cardbox}{\parbox[t][\rkpresentation@cardrowheight][t]{\rkpresentation@cardinnerwidth}{\rkpresentation@cardcontent{#2}{#3}}}%
       \fi
       \fcolorbox{\rkpresentation@cardrule}{\rkpresentation@cardfill}{\usebox{\rkpresentation@cardbox}}%
     }%
   \end{minipage}%
   \ifnum\value{rkpresentation@cardcolumn}=\rkpresentation@gridcolumns\relax
     \setcounter{rkpresentation@cardcolumn}{0}%
+    \rkpresentation@cardrowend
     \par\vspace{\RKTokPresentationCardGutter}%
   \fi
   % The end of an authored \carditem line must not become an interword

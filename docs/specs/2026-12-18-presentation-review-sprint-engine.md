@@ -1,6 +1,6 @@
 # Sprint A (engine): presentation review follow-up
 
-**Status:** A1–A5 and A7 implemented (see Appendix B; the A2 Markdown filter is deferred); A6, A8 and A9 proposed
+**Status:** A1–A7 implemented (see Appendix B; the A2 Markdown filter is deferred); A8 and A9 proposed
 **Date:** 2026-12-18
 **Repository:** `iancwm/report-kit` (this repository)
 **Companion:** Sprint B (content) in `iancwm/quant-finance-data-engineering-course`,
@@ -821,4 +821,44 @@ contract blocks adjacent, and appear in `primitive-contract.md`.
     warnings;
   - `reportkit notes` prints the Markdown;
   - `reportkit check` reports the same 11.
+
+### A6 — equal-height card rows
+
+**Shipped:**
+
+- `\carditem` measures each card's natural inner height and keeps the
+  running maximum for its row. At each row end, and for a partial last
+  row, the maximum is written to the aux file as
+  `\rkpresentation@cardrowrecord{grid}{row}{sp}`.
+- On the next pass every card in the row is set in
+  `\parbox[t][<h>][t]`, where `<h>` is the largest of the previous pass's
+  row maximum, the card's own height, and the theme minimum. Text stays
+  top-aligned.
+- `PRESENTATION_CARDGRID_OVERFLOW` (warning): the grid bottom is written
+  with `\savepos` and checked on the next pass.
+- **Bug fix found by the new tests:** two-column grids stacked one card per
+  line. `\dimexpr` rounds the card-width division to the nearest sp, so
+  two cards plus the gutter could come out 1 sp wider than `\linewidth`.
+  The width is now 1 sp less per card.
+
+**Deviations from 2026-12-10 §5.3:**
+
+- **Second-pass record, not an in-body measure pass.** Running the body
+  twice inside one pass would duplicate any side effects in card bodies.
+  The aux record reuses the A2/A3 pattern, and card bodies run once per
+  pass.
+- **No `CardMinHeightWide` or `CardHeadingFont` tokens.** All column
+  counts keep `CardMinHeight` (22 mm), and the heading keeps its current
+  font. The review's issue was unequal rows, not the minimum.
+
+**Verification:**
+
+- `tests/test_cardgrid_rows.py`: 6 tests, all passing. They cover:
+  - AC3 (equal row heights within 0.5 pt, none below the minimum) in both
+    themes;
+  - rows sized independently;
+  - two-column rows staying on one line;
+  - numbered ordinals not doubled;
+  - the overflow warning.
+- The composition, density-fixture and venture suites pass.
 
