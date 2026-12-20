@@ -274,6 +274,12 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- `visualtext`, `chartslide` and `tableslide` frames start at the header
+  origin. They have no header, so Beamer centred them vertically: a short
+  visual dropped the text column down the slide (Week 3 pp. 4–13 of the
+  course draft). Inside a header composition they now start where a
+  paragraph would, instead of 1.4 mm higher.
+- `agendaslide` sets its title as the frame header, at the header origin.
 - A `release.forbid_text` pattern that starts with `-` (such as
   `--DRAFT`) reaches the PDF inspector as a value, not as an option, in
   both the build and `reportkit inspect`.
