@@ -274,6 +274,17 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- `comparison` and `threepart` columns start where a paragraph would. They
+  sat 3.2 mm high: Beamer's `[T]` columns raise their content by 1ex. On
+  an `evidenceslide` the first heading printed over the EVIDENCE label.
+- `fullvisual` and `architectureslide` place the visual at the theme's
+  header origin instead of the canvas edge (about 2 mm from the top).
+- The `executive-presentation` and `executive-presentation-density`
+  examples build again:
+  - an `evidenceslide` block used the old `claim` key, where it now takes
+    `headline`;
+  - a fragment had a local `\vspace`;
+  - two assertions overflowed the header envelope.
 - Two-column card grids no longer stack one card per row: the card width
   is truncated so a full row is not 1sp wider than the measure.
 - Slide bullet lists rendered with no visible markers, and any `enumerate`

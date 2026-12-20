@@ -1,5 +1,5 @@
 ```reportkit evidenceslide
-claim: Governance unlocks leverage before model expansion.
+headline: Governance unlocks leverage before model expansion.
 fragment: fig-evidence.tex
 ```
 

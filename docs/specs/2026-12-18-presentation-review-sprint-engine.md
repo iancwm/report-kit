@@ -1,6 +1,6 @@
 # Sprint A (engine): presentation review follow-up
 
-**Status:** A1–A8 implemented (see Appendix B; the A2 Markdown filter is deferred); A9 proposed
+**Status:** A1–A9 implemented (see Appendix B; the A2 Markdown filter is deferred)
 **Date:** 2026-12-18
 **Repository:** `iancwm/report-kit` (this repository)
 **Companion:** Sprint B (content) in `iancwm/quant-finance-data-engineering-course`,
@@ -961,4 +961,104 @@ contract blocks adjacent, and appear in `primitive-contract.md`.
   - `reportkit render --contact-sheet` wrote an 18-page sheet. The sheet
     was viewed only to check that the rendering worked; it is not a
     recorded visual review of the deck.
+
+### A9 — docs and closing audit
+
+**Docs audit.** `references/presentation-authoring.md` now has a section
+for each item §4 A9 lists:
+
+- table floor and column roles ("Slide tables");
+- the bar ("Takeaway and prompt bar");
+- answer and handout ("In-frame answers and handouts");
+- code surface ("Code on slides");
+- "Speaker notes";
+- release profile and forbidden text ("Footer, draft status, and
+  release").
+
+It also adds "Card rows" (A6) and "Render-QA lints" (A8).
+
+**AC9 (contracts and examples):**
+
+- Both adapters define every new token: the
+  `\RKTokPresentation*` sentinels raise an error if a theme omits one, and
+  both themes build.
+- `pytest` gives 946 passed, with the 17 failures and 4 errors that were
+  already on main before the sprint (bibliography, book, contract-count
+  and pipeline-selection tests). No new failure. The 3 failures in
+  `publication_pipeline/tests` are unchanged.
+- **Neither example built on main before this sprint.** This was not
+  caused by Sprint A: the pre-#89 engine fails the same way. The causes:
+  - `executive-presentation`:
+    - its Markdown `evidenceslide` used `claim:` after the argument was
+      renamed `headline`;
+    - `fig-recommendation.tex` used `\vspace`, an `RK_LOCAL_STYLE` error.
+  - `executive-presentation-density`:
+    - a kicker, a two-line compact assertion and a deck line measure
+      68.50 pt against the 68.29 pt (24 mm) envelope. That combination
+      cannot fit the executive tokens, which date from September (#55).
+    - The "Two-line assertion" frame now shows the compact state without
+      a deck. The "Process" assertion is shorter.
+  - Both examples now build. There are no new warnings, and no change in
+    warnings between the pre-sprint engine and this branch for the same
+    sources.
+
+**AC10 (content invariants).** The fixed example sources were built on the
+pre-sprint engine (`38cdf65~1`) and on this branch. For both examples, the
+frame count, the page count (10 and 10), the `pdftotext` word sequence,
+the font list and the warning list are identical.
+
+**Defects found and fixed during the audit.** Both predate the sprint and
+appear identically on the pre-sprint engine.
+
+- **Column compositions rode into the header.**
+  - `comparison` and `threepart` used Beamer `[T]` columns. They raise
+    their content by 1ex and rely on interline glue, which the bounded
+    headers suppress (`\nointerlineskip`). A box added in vertical mode
+    also gets no `\parskip`.
+  - The first column heading sat 3.2 mm above where a paragraph starts.
+    On an `evidenceslide` it printed over the EVIDENCE label (executive
+    example p. 2).
+  - The two environments now use `[t]` columns, after `\par\vskip\parskip`.
+    `visualtext` keeps `[T]`: it aligns a figure with a text column.
+  - `tests/test_column_compositions.py` has 3 tests. In both themes, the
+    column heading's baseline equals a plain paragraph's, in assertion
+    and evidence slides. The heading clears the label.
+- **Full visuals started at the canvas edge.**
+  - #89 anchored `fullvisual` and `architectureslide` to the top of the
+    text area. With no header, the visual began about 2 mm from the top
+    (example pp. 3, 4, 8 and 9).
+  - The visual now starts at the theme's header origin, through
+    `\rkpresentation@toorigin`, shared with `\rkpresentation@placeheader`.
+
+**AC11 (visual review).** Contact sheets were rendered and viewed for:
+
+- the layout acceptance fixture;
+- both examples;
+- a scratch copy of the course's Week 1 deck, built on this branch.
+
+The Week 1 copy's review is recorded with `reportkit review
+--visual-review done`. The review was made at contact-sheet scale, with
+full-size pages opened where the lints pointed. It found:
+
+- the two defects above, now fixed;
+- no overlap, clipping or footer problem in the Week 1 copy. Its 8 pt
+  practice table on p. 7 is content for Sprint B.
+
+**Follow-ups (not done here):**
+
+- **Executive example figures.** The overlap lint finds four real defects
+  that predate the sprint:
+  - the loop's boxes overlap by 1.4 mm (p. 4);
+  - "Forecasting" crosses a quadrant (p. 5);
+  - the matplotlib y-axis label is clipped and crosses the frame (p. 6);
+  - "decision gate" collides with "Build" (p. 8).
+
+  Each needs a figure fix in the example (or in `reportflow`'s node
+  spacing). They are warnings, not errors.
+- **Density example bodies.** The Markdown manuscript gives the
+  process, capability, rule and comparison frames only headers. The
+  bodies exist only in `report.tex`.
+- **`RK_SLIDE_SMALL_TEXT` and logos.** The lint reports live text inside
+  included logos (venture example).
+- **The A2 Markdown filter** (`slide-tables.lua`) is still deferred.
 

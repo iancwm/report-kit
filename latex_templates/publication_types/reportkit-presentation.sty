@@ -129,14 +129,18 @@
 % header: Beamer starts every frame body with \vskip-\parskip (it expects a
 % paragraph to follow), so a composition's header adds \parskip back; the
 % frame-title template runs in its own box and passes 0pt.
-\newcommand{\rkpresentation@placeheader}[3][\parskip]{%
-  % Expanded now, so a plain frame records its title, not \insertframetitle.
-  \protected@xdef\rkpresentation@pagetitle{#2}%
+% Move to the theme's header origin from the top of the frame body.
+\newcommand{\rkpresentation@toorigin}[1][\parskip]{%
   \par
   \setlength{\rkpresentation@headerorigin}{\dimexpr\RKTokPresentationHeaderTop-(1in+\voffset+\topmargin+\headheight+\headsep)+#1\relax}%
   \ifdim\rkpresentation@headerorigin<0pt\setlength{\rkpresentation@headerorigin}{0pt}\fi
   \vspace*{\rkpresentation@headerorigin}%
   \nointerlineskip
+}
+\newcommand{\rkpresentation@placeheader}[3][\parskip]{%
+  % Expanded now, so a plain frame records its title, not \insertframetitle.
+  \protected@xdef\rkpresentation@pagetitle{#2}%
+  \rkpresentation@toorigin[#1]%
   \vbox to\rkpresentation@headerreserve{\rkpresentation@headercontent{\rkpresentation@fitfont}{#2}{#3}\vss}%
   \nointerlineskip
   \vskip\RKTokPresentationHeaderGap
@@ -1426,11 +1430,14 @@
 % -----------------------------------------------------------------------------
 % reportkit-contract: internal
 \NewDocumentCommand{\rkpresentation@fullvisual@start}{O{} O{}}{%
-  \par
+  % A full visual has no header: its top sits at the header origin, where a
+  % working frame's title would start, not at the canvas edge.
+  \rkpresentation@toorigin
   \centering
 }
-% The visual sits at the top of the frame's body with its run-in caption and
-% source line directly beneath it, not pushed to the frame bottom.
+% The visual sits at the top of the frame's body (the header origin) with
+% its run-in caption and source line directly beneath it, not pushed to the
+% frame bottom.
 % reportkit-contract: internal
 \NewDocumentCommand{\rkpresentation@fullvisual@end}{O{} O{}}{%
   \par
@@ -1461,12 +1468,22 @@
 % -----------------------------------------------------------------------------
 % Two-column comparison and three-part argument
 % -----------------------------------------------------------------------------
+% Every column opens with the same heading role, so the columns align on the
+% first baseline ([t]), and the row starts where a paragraph would: Beamer's
+% [T] raises column content by 1ex and relies on interline glue, which the
+% bounded headers suppress, so [T] columns rode 3.2 mm up into the header
+% (over the evidence label on evidenceslide). A box added in vertical mode
+% also gets no \parskip, which a paragraph would, so add it here.
+\newcommand{\rkpresentation@headingcolumns}{%
+  \par\vskip\parskip
+  \begin{columns}[t,onlytextwidth]%
+}
 % <reportkit-contract>
 % {"kind":"composition","description":"Comparison","arguments":[],"constraints":[{"code":"exactly_two_columns","description":"Content must be exactly two \\comparisoncolumn calls."},{"code":"content_only_wrap_in_frame","description":"Content only; wrap in \\begin{frame}...\\end{frame}."}],"example":"\\begin{frame}\n\\begin{comparison}\n\\comparisoncolumn{Example}{Example}\n\\comparisoncolumn{Example}{Example}\n\\end{comparison}\n\\end{frame}","stability":"stable","since":"1.9.3"}
 % </reportkit-contract>
 \NewDocumentEnvironment{comparison}{}{%
   \RKTokPresentationSurface{content}%
-  \begin{columns}[T,onlytextwidth]
+  \rkpresentation@headingcolumns
 }{%
   \end{columns}
 }
@@ -1490,7 +1507,7 @@
 % </reportkit-contract>
 \NewDocumentEnvironment{threepart}{}{%
   \RKTokPresentationSurface{content}%
-  \begin{columns}[T,onlytextwidth]
+  \rkpresentation@headingcolumns
 }{%
   \end{columns}
 }
