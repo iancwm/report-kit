@@ -1062,3 +1062,20 @@ full-size pages opened where the lints pointed. It found:
   included logos (venture example).
 - **The A2 Markdown filter** (`slide-tables.lua`) is still deferred.
 
+**Code review of the sprint diff** (`b3ef208..HEAD`; five findings, all
+fixed, each with a test):
+
+- `check` crashed on an invalid config. The notes check resolved the
+  output root unguarded. It now resolves it only when notes are required,
+  and catches `ValueError`.
+- `PRESENTATION_NOTE_REPLACED` fired falsely on overlay frames. The warning
+  now compares Beamer's `\beamer@slideinframe` with the pass that set the
+  note.
+- `tex_to_text` dropped escaped braces. Escaped characters now become
+  private-use placeholders before braces are stripped.
+- `reportkit inspect --profile release` skipped `release.forbid_text`. It
+  now applies `resolve_release` on both the subprocess path and the
+  in-process path.
+- Venture footlines with a logo lost the running title and status (A1).
+  `\rk@footlineextra` now follows the logo.
+

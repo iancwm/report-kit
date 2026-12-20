@@ -131,6 +131,24 @@ def test_forbidden_text_blocks_only_at_error_severity(tmp_path: Path) -> None:
     assert inspect(pdf)["passed"] is True
 
 
+def test_inspect_cli_applies_the_profile_release_gate(tmp_path: Path) -> None:
+    import json
+    import sys
+
+    pytest.importorskip("pymupdf", reason="requires PyMuPDF")
+    pdf = _pdf(tmp_path, ["DRAFT for human verification"])
+    (tmp_path / "publication.yaml").write_text(
+        'publication:\n  title: "Deck"\nrelease:\n  forbid_text:\n    - "DRAFT"\n', encoding="utf-8")
+    env = dict(os.environ, REPORTKIT_PDF_PYTHON=sys.executable)
+    command = [sys.executable, str(REPO / "reportkit"), "inspect", str(pdf), "--source-root", str(tmp_path), "--json"]
+    draft = subprocess.run(command, capture_output=True, text=True, env=env)
+    assert draft.returncode == 0, draft.stderr
+    release = subprocess.run([*command, "--profile", "release"], capture_output=True, text=True, env=env)
+    assert release.returncode == 3, release.stdout[-2000:] + release.stderr[-2000:]
+    payload = json.loads(release.stdout)
+    assert [item["code"] for item in payload["diagnostics"] if item["severity"] == "error"] == ["RK_RELEASE_FORBIDDEN_TEXT"]
+
+
 # --- footline (TeX) -------------------------------------------------------
 
 DECK = r"""\documentclass[theme=%s,publication-type=presentation]{reportkit-slides}
@@ -183,6 +201,17 @@ def test_executive_footline_on_release_shows_no_status_or_version(tmp_path: Path
     footer = _footer(tmp_path, "executive", "\\setreportkitstatus{}\n")
     assert footer.startswith("Synthetic data")
     assert "DRAFT" not in footer and "·" not in footer
+
+
+def test_venture_footline_with_a_logo_keeps_running_title_and_status(tmp_path: Path) -> None:
+    logo = REPO / "latex_templates" / "examples" / "venture-presentation" / "assets" / "lumiquay-mark.pdf"
+    if not logo.is_file():
+        pytest.skip("venture example logo not present")
+    profile = (f"\\newcommand{{\\RKBrandLogo}}{{{logo}}}\n"
+               "\\setreportkitstatus{Draft}\n\\setreportkitrunningtitle{Week 1}\n")
+    footer = _footer(tmp_path, "venture", profile)
+    assert "Synthetic data" not in footer, "the logo stands in for the footer text"
+    assert "Week 1 · Draft" in footer
 
 
 def test_venture_footline_gains_status_without_the_version(tmp_path: Path) -> None:

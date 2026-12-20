@@ -274,6 +274,18 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- `reportkit check` with an invalid `publication.yaml` reports
+  `RK_CONFIG_INVALID` again instead of crashing in the speaker-notes
+  check.
+- A `\speakernote` on a frame with overlays no longer warns
+  `PRESENTATION_NOTE_REPLACED`: Beamer typesets the body once per overlay
+  page.
+- Escaped braces and other escaped characters in speaker notes survive
+  into the sidecar (`\{a,b\}` stays `{a,b}`).
+- `reportkit inspect --profile release` applies the profile's
+  `release.forbid_text` gate, as the build does.
+- Venture footlines with a brand logo show the running title and profile
+  status after the logo.
 - `comparison` and `threepart` columns start where a paragraph would. They
   sat 3.2 mm high: Beamer's `[T]` columns raise their content by 1ex. On
   an `evidenceslide` the first heading printed over the EVIDENCE label.

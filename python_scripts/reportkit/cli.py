@@ -565,7 +565,7 @@ def _run_check(args: argparse.Namespace) -> int:
         diagnostics.append(make_diagnostic("configuration_error", font_policy_conflict, code="RK_CONFIG_FONT_POLICY", primitive="theme.font_policy"))
     diagnostics.extend(bibliography_diagnostics(root, config, args.profile, document))
     diagnostics.extend(_release_diagnostics(root, config, args.profile, document))
-    diagnostics.extend(_notes_diagnostics(_output_root(args, root), config, args.profile))
+    diagnostics.extend(_notes_diagnostics(lambda: _output_root(args, root), config, args.profile))
     requested_theme = str(document.get("theme"))
     if requested_theme in THEMES:
         # Agent-contract spec section 13: fail early on RTL, malformed, or (under
@@ -623,11 +623,15 @@ def _run_check(args: argparse.Namespace) -> int:
 _DRAFT_VERSION_RE = re.compile(r"\\setreportkitversion\{[^}]*draft", re.IGNORECASE)
 
 
-def _notes_diagnostics(output_root: Path, config: dict[str, Any], profile: str | None) -> list[dict[str, Any]]:
+def _notes_diagnostics(
+    output_root: Callable[[], Path], config: dict[str, Any], profile: str | None,
+) -> list[dict[str, Any]]:
     """Speaker-note requirements, read from the latest build's sidecar.
 
     Frames exist only after TeX runs, so ``check`` judges the sidecar the last
     build wrote. With no build yet it says so (info) rather than guessing.
+    ``output_root`` is resolved only when notes are required: it reloads the
+    publication config, which ``check`` has already reported if invalid.
     """
     from .config import STRICT_PROFILES, resolve_presentation
     from .speaker_notes import missing_notes, sidecar_path_for
@@ -638,7 +642,10 @@ def _notes_diagnostics(output_root: Path, config: dict[str, Any], profile: str |
         return [make_diagnostic("configuration_error", str(exc), code="RK_CONFIG_PRESENTATION", primitive="presentation")]
     if not presentation["require_notes"]:
         return []
-    pdf = _find_pdf(output_root / "combined")
+    try:
+        pdf = _find_pdf(output_root() / "combined")
+    except ValueError:
+        return []
     sidecar_path = sidecar_path_for(pdf) if pdf else None
     if not sidecar_path or not sidecar_path.is_file():
         return [make_diagnostic(
@@ -855,7 +862,17 @@ def _run_inspect(args: argparse.Namespace) -> int:
     intent_blocking = [item for item in intent_diagnostics if item["severity"] == "error"]
     inspector = PIPELINE_ROOT / "scripts" / "inspect_pdf.py"
     release = bool(args.release) or (args.profile or "draft").casefold() in STRICT_PROFILES
+    # The profile's release text gate, exactly as the build's inspect stage
+    # applies it.
+    try:
+        release_gate = resolve_release(load_publication_config(source_root / CONFIG_NAME), args.profile)
+    except ValueError:
+        release_gate = {"forbid_text": [], "severity": "info"}
     lint_args = ["--slide-lints", args.slide_lints, *(["--release"] if release else [])]
+    for pattern in release_gate["forbid_text"]:
+        lint_args += ["--forbid-text", pattern]
+    if release_gate["forbid_text"]:
+        lint_args += ["--forbid-text-severity", release_gate["severity"]]
     configured_python = os.environ.get("REPORTKIT_PDF_PYTHON")
     candidate = Path(configured_python).expanduser() if configured_python else _output_root(args, source_root) / ".venv" / "bin" / "python"
     if not candidate.is_absolute():
@@ -886,7 +903,10 @@ def _run_inspect(args: argparse.Namespace) -> int:
     else:
         try:
             from publication_pipeline.scripts.inspect_pdf import inspect as inspect_pdf
-            result = inspect_pdf(pdf, slide_lints={"auto": None, "on": True, "off": False}[args.slide_lints], release=release)
+            result = inspect_pdf(
+                pdf, slide_lints={"auto": None, "on": True, "off": False}[args.slide_lints], release=release,
+                forbid_text=release_gate["forbid_text"], forbid_text_severity=release_gate["severity"],
+            )
         except ModuleNotFoundError as exc:
             message = f"PDF inspection requires PyMuPDF; run publication_pipeline/scripts/setup.sh or set REPORTKIT_PDF_PYTHON ({exc})"
             payload = _failure("environment_error", message, code="RK_PYMUPDF_MISSING")
@@ -908,8 +928,9 @@ def _run_inspect(args: argparse.Namespace) -> int:
             if "outside_media_box" in result:
                 print(f"FAIL: {len(result['outside_media_box'])} glyph boxes fall outside the media box", file=sys.stderr)
             for item in result.get("diagnostics", []):
-                if str(item.get("code", "")).startswith("RK_SLIDE_") and item.get("severity") == "error":
-                    print(f"FAIL: {item['code']}: {item['message']}", file=sys.stderr)
+                code = str(item.get("code", ""))
+                if (code.startswith("RK_SLIDE_") or code == "RK_RELEASE_FORBIDDEN_TEXT") and item.get("severity") == "error":
+                    print(f"FAIL: {code}: {item['message']}", file=sys.stderr)
             _print_failures(intent_blocking)
     _emit(result, state, "inspect", args.json, human=human)
     if result["passed"]:

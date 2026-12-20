@@ -1077,14 +1077,20 @@
   command/.code={\gdef\rkpresentation@note@command{#1}},
   handout/.code={\gdef\rkpresentation@note@handout{#1}},
 }
+% Beamer typesets a frame body once per overlay page, so a note set on an
+% earlier overlay pass of the same frame is not a second note.
+\newcommand{\rkpresentation@noteslide}{0}
 % <reportkit-contract>
 % {"kind":"command","description":"Speakernote","arguments":[{"name":"fields","type":"options","description":"Optional keys: answer={...} (the expected answer), failure={...} (the common wrong answer or failure mode), command={...} (what to run live), handout={...} (text for the handout copy)."},{"name":"text","type":"text","description":"Free-text presenter notes for this frame."}],"constraints":[{"code":"not_rendered","description":"Nothing is drawn on the slide: the PDF is unchanged. The fields go to <slug>-notes.json beside the PDF, one entry per frame."},{"code":"one_per_frame","description":"A second \\speakernote in the same frame replaces the first and emits the PRESENTATION_NOTE_REPLACED warning."},{"code":"required_by_profile","description":"With presentation.require_notes: true, each content frame without a note is RK_NOTES_MISSING: a warning, or an error under the release and final profiles."}],"example":"\\speakernote[answer={Run B}, failure={Students pick run A because it is first.}]{Pause for predictions before revealing the answer.}","stability":"experimental","since":"1.11.0"}
 % </reportkit-contract>
 \NewDocumentCommand{\speakernote}{O{} +m}{%
   \ifrkpresentation@noteset
-    \PackageWarning{reportkit-presentation}{PRESENTATION_NOTE_REPLACED: a second \string\speakernote\space on frame \the\c@framenumber\space replaces the first}%
+    \ifnum\rkpresentation@noteslide=\beamer@slideinframe\relax
+      \PackageWarning{reportkit-presentation}{PRESENTATION_NOTE_REPLACED: a second \string\speakernote\space on frame \the\c@framenumber\space replaces the first}%
+    \fi
   \fi
   \global\rkpresentation@notesettrue
+  \xdef\rkpresentation@noteslide{\the\beamer@slideinframe}%
   \pgfkeys{/reportkit/speakernote/.cd,#1}%
   \gdef\rkpresentation@note@text{#2}%
   \ignorespaces

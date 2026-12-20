@@ -20,13 +20,19 @@ _ESCAPED = re.compile(r"\\([&%$#_{}])")
 _COMMAND = re.compile(r"\\[A-Za-z@]+\*?\s*")
 
 
+_PLACEHOLDER = 0xF0000  # Supplementary Private Use Area-A; ASCII maps into it.
+
+
 def tex_to_text(value: str) -> str:
     """Plain text from a stringified TeX fragment (commands dropped, groups kept)."""
-    text = _ESCAPED.sub(lambda match: "\x00" + match.group(1), value)
+    # Escaped characters become private-use placeholders, so the command and
+    # brace stripping below cannot touch them (``\\{a,b\\}`` stays ``{a,b}``).
+    text = _ESCAPED.sub(lambda match: chr(_PLACEHOLDER + ord(match.group(1))), value)
     text = text.replace("\\\\", " ").replace("~", " ")
     text = _COMMAND.sub("", text)
     text = text.replace("{", "").replace("}", "")
-    text = text.replace("\x00", "")
+    text = "".join(chr(ord(char) - _PLACEHOLDER) if _PLACEHOLDER <= ord(char) < _PLACEHOLDER + 128 else char
+                   for char in text)
     return " ".join(text.split())
 
 

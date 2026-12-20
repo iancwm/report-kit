@@ -119,6 +119,16 @@ def test_markdown_rendering(built) -> None:
 
 def test_tex_to_text_drops_commands_and_keeps_escaped_characters() -> None:
     assert tex_to_text(r"\textbf {Bold} 50\% \& more~here") == "Bold 50% & more here"
+    assert tex_to_text(r"echo \{a,b\} \$HOME \#1 \_x") == "echo {a,b} $HOME #1 _x"
+
+
+def test_one_note_on_an_overlay_frame_is_not_a_replacement(built, tmp_path: Path) -> None:
+    with_notes, _ = built
+    log = (with_notes / "deck.log").read_text(encoding="utf-8", errors="replace")
+    assert "PRESENTATION_NOTE_REPLACED" not in log, "the question frame has two overlay pages and one note"
+    code, stdout = _compile(tmp_path, r"\begin{frame}{Two notes}\speakernote{First.}\speakernote{Second.}Body.\end{frame}")
+    assert code == 0
+    assert "PRESENTATION_NOTE_REPLACED" in (tmp_path / "deck.log").read_text(encoding="utf-8", errors="replace")
 
 
 def test_fold_records_keeps_the_first_note_across_pages() -> None:

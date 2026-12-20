@@ -92,7 +92,10 @@
         {\sffamily\RKTokPresentationSourceFont\color{VentureInverseMuted}\rk@footer\rk@footlineextra}%
       \else
         \rkventure@iflogo{%
+          % The logo stands in for the footer text; the running title and
+          % profile status still follow it.
           \raisebox{-.8mm}{\includegraphics[height=3.6mm]{\RKBrandLogo}}%
+          {\sffamily\RKTokPresentationSourceFont\color{Muted}\rk@footlineextra}%
         }{%
           {\sffamily\RKTokPresentationSourceFont\color{Muted}\rk@footer\rk@footlineextra}%
         }%
