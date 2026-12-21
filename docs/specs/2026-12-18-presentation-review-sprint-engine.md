@@ -1096,3 +1096,20 @@ Second review pass:
   as release builds. That is what AC8 specifies: text off the slide is a
   defect at any stage.
 
+Review of the course draft built on this engine (12 decks, 229 pages,
+`8c22d1d`):
+
+- The slide checks reproduce the draft's manifest: no text outside the
+  page, no box overlaps, small text on Week 3 pp. 5 and 12, Week 4 p. 5 and
+  Week 6 p. 21, and one repeated sentence on Week 8 p. 2.
+- Fixed (engine): visual + text frames were centred vertically, so their
+  starting height varied with the visual. On Week 3, p. 13 sat about
+  10 mm lower than p. 4. `visualtext`, `chartslide`, `tableslide` and
+  `agendaslide` now start at the header origin; a test pins all four to
+  the assertion header's cap height in both themes.
+- Content, for the course: single-row card grids leave most of the slide
+  empty (Week 1 pp. 3–4 and 10–12, and most weeks); message slides that
+  carry dialogue or several paragraphs centre vertically, so their
+  headings move from slide to slide (Week 4 pp. 2–16); Week 1 p. 7 sets a
+  ten-row table at 7.97 pt.
+
