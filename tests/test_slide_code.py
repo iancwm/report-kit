@@ -189,6 +189,32 @@ def test_a_tab_renders_at_the_stop_it_is_measured_to(tmp_path: Path) -> None:
     assert abs(words["TABBED"][0] - (words["abcdSPACED"][0] + 4 * char)) < 0.5
 
 
+def test_common_indentation_is_stripped(tmp_path: Path) -> None:
+    import fitz
+
+    # An excerpt from inside a function: 8 and 12 spaces in, a blank line.
+    code = "            inner_one = 1\n\n        outer = 2"
+    body = _frame(code) + _frame("        kept = 3", "dedent=false")
+    rc, log, pdf = _compile(tmp_path, body, passes=1)
+    assert rc == 0, log[-3000:]
+    with fitz.open(pdf) as document:
+        first = {word[4]: word for word in document[0].get_text("words")}
+        second = {word[4]: word for word in document[1].get_text("words")}
+    # The deeper line keeps its four extra columns (one advance each, about
+    # a fifth of "outer"); dedent=false keeps all eight.
+    char = (first["inner_one"][0] - first["outer"][0]) / 4
+    assert char == pytest.approx((first["outer"][2] - first["outer"][0]) / 5, rel=0.15)
+    assert abs(second["kept"][0] - (first["outer"][0] + 8 * char)) < 0.5
+
+
+def test_the_width_check_counts_the_stripped_width(tmp_path: Path) -> None:
+    # 30 columns of indent plus 60 of code would not fit; 60 does.
+    code = " " * 30 + "a" * 60 + "\n" + " " * 30 + "b = 1"
+    rc, log, _ = _compile(tmp_path, _frame(code), passes=1)
+    assert rc == 0, log[-3000:]
+    assert "PRESENTATION_CODE_OVERFLOW" not in log
+
+
 def test_a_block_below_the_body_area_is_an_error(tmp_path: Path) -> None:
     code = "\n".join(f"x{index} = {index}" for index in range(14))
     rc, log, _ = _compile(tmp_path, _frame(code, "command={run}"))

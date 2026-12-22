@@ -226,3 +226,86 @@ def test_second_key_on_a_page_warns(tmp_path: Path) -> None:
     code, log, _ = _compile(tmp_path, body, passes=1)
     assert code == 0, log[-3000:]
     assert "PRESENTATION_KEY_MULTIPLE" in log
+
+
+# --- column groups -------------------------------------------------------------
+
+GROUPED = r"""\begin{frame}\begin{evidenceslide}{The edited close moves one row}
+\begin{slidetable}[groups={1,3=2024-01-01,3=2024-01-02},caption={Closes.}]{i n n n n n n}
+Entity & Close A & Close B & B order & Close A & Close B & B order \\
+E0001 & 102.46 & 102.46 & 10 & 102.58 & 102.58 & 9 \\
+E0002 & 99.90 & 99.90 & 8 & 98.16 & 98.16 & 7 \\
+\end{slidetable}
+\end{evidenceslide}\end{frame}
+\begin{frame}\begin{evidenceslide}{Two blocks of one series}
+\begin{slidetable}[groups={3,3},caption={Read down the left block, then the right.}]{n t n n t n}
+Row & Observation & Close & Row & Observation & Close \\
+1 & 2024-01-01 & 100.97 & 6 & 2024-01-08 & 96.52 \\
+\end{slidetable}
+\end{evidenceslide}\end{frame}
+"""
+
+
+def _separators(page):
+    # Vertical rules: drawn as stroked lines (or thin fills), one per row.
+    return [drawing["rect"] for drawing in page.get_drawings()
+            if drawing["rect"].width < 0.5 and drawing["rect"].height > 3 * MM]
+
+
+@pytest.fixture(scope="module")
+def grouped_pdf(tmp_path_factory: pytest.TempPathFactory):
+    workdir = tmp_path_factory.mktemp("slide-table-groups")
+    code, log, pdf = _compile(workdir, GROUPED)
+    assert code == 0, log[-3000:]
+    return pymupdf.open(pdf)
+
+
+def test_group_labels_sit_in_the_band_over_their_columns(grouped_pdf) -> None:
+    page = grouped_pdf[0]
+    band = max((rect for rect in _fills(page, INK) if rect.width > 100 * MM), key=lambda rect: rect.height)
+    labels = [span for span in _spans(page) if span["text"].strip() == "2024-01-01"]
+    assert labels, "group label printed"
+    label = labels[0]
+    assert label["color"] == 0xFFFFFF
+    heads = [span for span in _spans(page) if span["text"].strip() in ("Close A", "B order")]
+    first_a, first_order = heads[0], heads[1]
+    # Label above the header row, centred over its three columns.
+    assert label["bbox"][3] <= first_a["bbox"][1] + 0.5
+    centre = (label["bbox"][0] + label["bbox"][2]) / 2
+    assert first_a["bbox"][0] - 2 * MM < centre < first_order["bbox"][2] + 2 * MM
+    # The band covers both rows; the first body row sits below it.
+    assert band.y0 <= label["bbox"][1] + 1 and band.y1 >= first_a["bbox"][3] - 1
+    assert _span(page, "E0001")["bbox"][1] >= band.y1 - 1
+
+
+def test_groups_are_separated_by_hairlines(grouped_pdf) -> None:
+    assert len({round(rect.x0) for rect in _separators(grouped_pdf[0])}) == 2
+    assert len({round(rect.x0) for rect in _separators(grouped_pdf[1])}) == 1
+
+
+def test_unlabelled_groups_keep_a_one_row_band(grouped_pdf) -> None:
+    page = grouped_pdf[1]
+    band = max((rect for rect in _fills(page, INK) if rect.width > 100 * MM), key=lambda rect: rect.height)
+    head = _span(page, "Observation")
+    assert band.height < 2 * (head["bbox"][3] - head["bbox"][1]) + 2 * MM
+
+
+def test_groups_must_cover_every_column(tmp_path: Path) -> None:
+    body = ("\\begin{frame}\\begin{slidetable}[groups={1,1}]{t n n}\nA & B & C \\\\\n1 & 2 & 3\n"
+            "\\end{slidetable}\\end{frame}\n")
+    code, log, _ = _compile(tmp_path, body, passes=1)
+    assert code != 0
+    flat = " ".join(log.split())
+    assert "PRESENTATION_TABLE_GROUPS" in flat and "span 2 columns but the table has 3" in flat
+
+
+def test_a_group_label_row_counts_against_the_rows_that_fit(tmp_path: Path) -> None:
+    body = (
+        "\\begin{frame}\\begin{evidenceslide}{A long grouped table}\n"
+        "\\begin{slidetable}[groups={1,2=Runs},caption={Rows.}]{i n n}\nEntity & A & B \\\\\n"
+        + _rows(11) + "\\end{slidetable}\n\\end{evidenceslide}\\end{frame}\n"
+    )
+    code, log, _ = _compile(tmp_path, body)
+    assert code != 0
+    flat = " ".join(log.split())
+    assert "11 body rows" in flat and "at most 6 fit" in flat

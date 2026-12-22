@@ -880,13 +880,20 @@
   output/.store in=\rkpresentation@codeoutput,
   caption/.store in=\rkpresentation@codecaption,
   source/.store in=\rkpresentation@codesource,
+  dedent/.is choice,
+  dedent/true/.code={\def\rkpresentation@codededent{true}},
+  dedent/false/.code={\def\rkpresentation@codededent{false}},
+  dedent/.default=true,
 }
+\newcommand{\rkpresentation@codededent}{true}
 \newwrite\rkpresentation@codeout
 \newcounter{rkpresentation@slidecodes}
 \newcount\rkpresentation@codelines
 \newcount\rkpresentation@codewidest
 \newcount\rkpresentation@codewidestline
 \newcount\rkpresentation@codefit
+\newcount\rkpresentation@codegobble
+\newif\ifrkpresentation@codetab
 \newlength{\rkpresentation@codeinner}
 \newlength{\rkpresentation@codechar}
 \newlength{\rkpresentation@codetotal}
@@ -897,6 +904,7 @@
 }
 \ExplSyntaxOn
 \ior_new:N \g__rkpresentation_code_ior
+\iow_new:N \g__rkpresentation_code_iow
 \str_const:Nx \c__rkpresentation_tab_str { \char_generate:nn { 9 } { 12 } }
 \cs_new_eq:NN \rkpresentation@tabchar \c__rkpresentation_tab_str
 % Lines and the widest line (in columns, tabs to the next stop of four) of the
@@ -906,18 +914,37 @@
     \rkpresentation@codelines = 0 \scan_stop:
     \rkpresentation@codewidest = 0 \scan_stop:
     \rkpresentation@codewidestline = 0 \scan_stop:
+    \rkpresentation@codegobble = -1 \scan_stop:
+    \rkpresentation@codetabfalse
     \ior_open:Nn \g__rkpresentation_code_ior {#1}
     \ior_str_map_inline:Nn \g__rkpresentation_code_ior
       {
         \advance \rkpresentation@codelines by 1 \scan_stop:
         \str_set:Nn \l_tmpa_str {##1}
         % A tab advances to the next multiple of four (listings' tabsize=4).
+        % \l_tmpb_int counts the leading spaces; \l_tmpb_bool ends the run.
         \int_zero:N \l_tmpa_int
+        \int_zero:N \l_tmpb_int
+        \bool_set_false:N \l_tmpb_bool
         \str_map_inline:Nn \l_tmpa_str
           {
             \str_if_eq:nVTF {####1} \c__rkpresentation_tab_str
-              { \int_add:Nn \l_tmpa_int { 4 - \int_mod:nn { \l_tmpa_int } { 4 } } }
-              { \int_incr:N \l_tmpa_int }
+              {
+                \rkpresentation@codetabtrue
+                \bool_set_true:N \l_tmpb_bool
+                \int_add:Nn \l_tmpa_int { 4 - \int_mod:nn { \l_tmpa_int } { 4 } }
+              }
+              {
+                \bool_if:NF \l_tmpb_bool
+                  { \str_if_eq:nnTF {####1} { ~ } { \int_incr:N \l_tmpb_int } { \bool_set_true:N \l_tmpb_bool } }
+                \int_incr:N \l_tmpa_int
+              }
+          }
+        % A blank (or all-space) line does not limit the common indent.
+        \bool_if:NT \l_tmpb_bool
+          {
+            \bool_lazy_or:nnT { \int_compare_p:nNn { \rkpresentation@codegobble } < { 0 } } { \int_compare_p:nNn { \l_tmpb_int } < { \rkpresentation@codegobble } }
+              { \rkpresentation@codegobble = \l_tmpb_int \scan_stop: }
           }
         \int_compare:nNnT { \l_tmpa_int } > { \rkpresentation@codewidest }
           {
@@ -926,10 +953,37 @@
           }
       }
     \ior_close:N \g__rkpresentation_code_ior
+    \int_compare:nT { \rkpresentation@codegobble < 0 }
+      { \rkpresentation@codegobble = 0 \scan_stop: }
+    % With tabs in the file, strip whole tab stops only, so the tabs that
+    % remain land on the same stops.
+    \ifrkpresentation@codetab
+      \rkpresentation@codegobble = \int_eval:n { \rkpresentation@codegobble - \int_mod:nn { \rkpresentation@codegobble } { 4 } } \scan_stop:
+    \fi
+    \str_if_eq:VnT \rkpresentation@codededent { false }
+      { \rkpresentation@codegobble = 0 \scan_stop: }
+    \advance \rkpresentation@codewidest by -\rkpresentation@codegobble
+    % listings ignores gobble for \lstinputlisting, so the common indent is
+    % stripped here, into a second file that the block is set from.
+    \int_compare:nNnT { \rkpresentation@codegobble } > { 0 }
+      {
+        \tl_set:Nx \l_tmpa_tl {#1}
+        \tl_replace_once:Nnn \l_tmpa_tl { .tmp } { -dedent.tmp }
+        \iow_open:NV \g__rkpresentation_code_iow \l_tmpa_tl
+        \ior_open:Nn \g__rkpresentation_code_ior {#1}
+        \ior_str_map_inline:Nn \g__rkpresentation_code_ior
+          {
+            \iow_now:Nx \g__rkpresentation_code_iow
+              { \str_range:nnn {##1} { \rkpresentation@codegobble + 1 } { -1 } }
+          }
+        \ior_close:N \g__rkpresentation_code_ior
+        \iow_close:N \g__rkpresentation_code_iow
+        \tl_gset_eq:NN \rkpresentation@codefile \l_tmpa_tl
+      }
   }
 \ExplSyntaxOff
 % <reportkit-contract>
-% {"kind":"composition","description":"Slidecode: a verbatim code block on the slide code surface. \\begin{slidecode}[options] takes optional keys: language={Python|SQL|bash|...} (listings language; keywords in Accent), command={...} (a 'Run:' line above the code), output={...} (an 'Expected:' line below it), caption={...}, source={...} (the run-in 'Listing N.' caption line). The options are read by the environment itself (with the line end active), so a block without options still starts on the next line.","arguments":[],"constraints":[{"code":"fragile_frame","description":"The body is verbatim: the enclosing frame needs [fragile]."},{"code":"no_wrap_no_shrink","description":"Code is set at the theme's code font and never wrapped or scaled. A line wider than the box emits PRESENTATION_CODE_OVERFLOW naming the line and the characters that fit; a block whose bottom falls below the body area emits PRESENTATION_CODE_OVERFLOW on the second TeX pass."},{"code":"short_blocks","description":"More than eight lines emits the PRESENTATION_CODE_TOO_LONG warning: show the lines that matter and leave the rest to the handout."}],"example":"\\begin{frame}[fragile]\n\\begin{evidenceslide}{The check fails on the edited close}\n\\begin{slidecode}[language=Python,command={python check.py},output={exit 1}]\nassert closes == expected\n\\end{slidecode}\n\\end{evidenceslide}\n\\end{frame}","stability":"experimental","since":"1.11.0"}
+% {"kind":"composition","description":"Slidecode: a verbatim code block on the slide code surface. \\begin{slidecode}[options] takes optional keys: language={Python|SQL|bash|...} (listings language; keywords in Accent), command={...} (a 'Run:' line above the code), output={...} (an 'Expected:' line below it), caption={...}, source={...} (the run-in 'Listing N.' caption line), dedent=false (keep the indentation the lines share; by default it is stripped). The options are read by the environment itself (with the line end active), so a block without options still starts on the next line.","arguments":[],"constraints":[{"code":"fragile_frame","description":"The body is verbatim: the enclosing frame needs [fragile]."},{"code":"no_wrap_no_shrink","description":"Code is set at the theme's code font and never wrapped or scaled. A line wider than the box emits PRESENTATION_CODE_OVERFLOW naming the line and the characters that fit; a block whose bottom falls below the body area emits PRESENTATION_CODE_OVERFLOW on the second TeX pass."},{"code":"short_blocks","description":"More than eight lines emits the PRESENTATION_CODE_TOO_LONG warning: show the lines that matter and leave the rest to the handout."},{"code":"dedent","description":"The indentation every non-blank line shares is stripped, so an excerpt from inside a function starts at the box's edge; relative indentation is kept, and with tabs in the block only whole stops of four are stripped. The width check counts the stripped lines."}],"example":"\\begin{frame}[fragile]\n\\begin{evidenceslide}{The check fails on the edited close}\n\\begin{slidecode}[language=Python,command={python check.py},output={exit 1}]\nassert closes == expected\n\\end{slidecode}\n\\end{evidenceslide}\n\\end{frame}","stability":"experimental","since":"1.11.0"}
 % </reportkit-contract>
 \NewDocumentEnvironment{slidecode}{}{%
   % The options are read here, not by xparse: with the line end active, a
@@ -939,7 +993,7 @@
   \@ifnextchar[{\endgroup\rkpresentation@codebegin}{\endgroup\rkpresentation@codebegin[]}%
 }{\rkpresentation@codeend}
 \def\rkpresentation@codebegin[#1]{%
-  \pgfkeys{/reportkit/slidecode/.cd,language={},command={},output={},caption={},source={},#1}%
+  \pgfkeys{/reportkit/slidecode/.cd,language={},command={},output={},caption={},source={},dedent=true,#1}%
   \stepcounter{rkpresentation@slidecodes}%
   \edef\rkpresentation@codefile{\jobname-slidecode-\arabic{rkpresentation@slidecodes}.tmp}%
   % Capture the body verbatim with fancyvrb's scanner (as codeblock's
@@ -1218,6 +1272,12 @@
 \newcommand{\rkpresentation@tablenote}{}
 \newcommand{\rkpresentation@tableheadrow}{}
 \newcommand{\rkpresentation@tablebodyrows}{}
+\newcommand{\rkpresentation@tablegroups}{}
+% The group label row, with its row end, or empty.
+\newcommand{\rkpresentation@tablegroupline}{}
+\newif\ifrkpresentation@tablegrouprow
+% Between column groups: a hairline through every row, header band included.
+\newcommand{\rkpresentation@tablesep}{{\color{Hairline}\vrule width .4pt}}
 \pgfkeys{
   /reportkit/slidetable/.is family,
   /reportkit/slidetable/.cd,
@@ -1225,6 +1285,7 @@
   caption/.store in=\rkpresentation@tablecaption,
   source/.store in=\rkpresentation@tablesource,
   note/.store in=\rkpresentation@tablenote,
+  groups/.store in=\rkpresentation@tablegroups,
 }
 \newcommand{\rkpresentation@tablecell}{%
   \ifrkpresentation@tablehead
@@ -1244,27 +1305,118 @@
 \seq_new:N \l__rkpresentation_table_rows_seq
 \tl_new:N \l__rkpresentation_table_head_tl
 % Column roles to an array preamble; counts the columns.
+\seq_new:N \l__rkpresentation_table_colspecs_seq
+\seq_new:N \l__rkpresentation_table_groups_seq
+\int_new:N \l__rkpresentation_table_groupcols_int
+\tl_new:N \l__rkpresentation_table_groupline_tl
+\bool_new:N \l__rkpresentation_table_grouplabel_bool
 \cs_new_protected:Npn \rkpresentation@tablespec #1
   {
-    \tl_clear:N \l__rkpresentation_table_spec_tl
+    \seq_clear:N \l__rkpresentation_table_colspecs_seq
     \int_zero:N \l__rkpresentation_table_cols_int
     \tl_map_inline:nn {#1}
       {
         \int_incr:N \l__rkpresentation_table_cols_int
         \str_case:nnF {##1}
           {
-            {t} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}l } }
-            {l} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}l } }
-            {n} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}r } }
-            {r} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}r } }
-            {i} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell\rkpresentation@tableid}l } }
-            {c} { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}c } }
+            {t} { \seq_put_right:Nn \l__rkpresentation_table_colspecs_seq { >{\rkpresentation@tablecell}l } }
+            {l} { \seq_put_right:Nn \l__rkpresentation_table_colspecs_seq { >{\rkpresentation@tablecell}l } }
+            {n} { \seq_put_right:Nn \l__rkpresentation_table_colspecs_seq { >{\rkpresentation@tablecell}r } }
+            {r} { \seq_put_right:Nn \l__rkpresentation_table_colspecs_seq { >{\rkpresentation@tablecell}r } }
+            {i} { \seq_put_right:Nn \l__rkpresentation_table_colspecs_seq { >{\rkpresentation@tablecell\rkpresentation@tableid}l } }
+            {c} { \seq_put_right:Nn \l__rkpresentation_table_colspecs_seq { >{\rkpresentation@tablecell}c } }
           }
           {
-            \tl_put_right:Nn \l__rkpresentation_table_spec_tl { >{\rkpresentation@tablecell}l }
+            \seq_put_right:Nn \l__rkpresentation_table_colspecs_seq { >{\rkpresentation@tablecell}l }
             \rkpresentation@tableerror{COLUMN}
               { slidetable~column~roles~are~t,~n,~i~and~c~(l~and~r~are~accepted~as~t~and~n);~got~'##1'. }
           }
+      }
+    \rkpresentation@tablegroupspec
+  }
+% groups={1, 3=2024-01-01, 3=2024-01-02}: column spans, each optionally
+% labelled. A hairline separates the groups; any label adds a label row
+% above the header, inside the band. The spans must cover every column.
+\cs_new_protected:Npn \__rkpresentation_table_group:nn #1#2
+  { \seq_put_right:Nn \l__rkpresentation_table_groups_seq { {#1} {#2} } }
+\cs_new_protected:Npn \rkpresentation@tablegroupspec
+  {
+    \seq_clear:N \l__rkpresentation_table_groups_seq
+    \tl_clear:N \l__rkpresentation_table_groupline_tl
+    \bool_set_false:N \l__rkpresentation_table_grouplabel_bool
+    \exp_args:NNNV \keyval_parse:NNn
+      \__rkpresentation_table_group_plain:n \__rkpresentation_table_group:nn
+      \rkpresentation@tablegroups
+    \tl_clear:N \l__rkpresentation_table_spec_tl
+    \seq_if_empty:NTF \l__rkpresentation_table_groups_seq
+      {
+        \tl_set:Nx \l__rkpresentation_table_spec_tl
+          { \seq_use:Nn \l__rkpresentation_table_colspecs_seq { } }
+      }
+      {
+        \int_zero:N \l__rkpresentation_table_groupcols_int
+        \int_zero:N \l_tmpa_int
+        \seq_map_indexed_inline:Nn \l__rkpresentation_table_groups_seq
+          { \int_add:Nn \l__rkpresentation_table_groupcols_int { \use_i:nn ##2 } }
+        \int_compare:nNnF { \l__rkpresentation_table_groupcols_int } = { \l__rkpresentation_table_cols_int }
+          {
+            \rkpresentation@tableerror{GROUPS}
+              { slidetable~groups~span~\int_use:N \l__rkpresentation_table_groupcols_int\c_space_tl
+                columns~but~the~table~has~\int_use:N \l__rkpresentation_table_cols_int. }
+          }
+        % Column specs, with the separator after each group but the last;
+        % the label row's \multicolumn cells carry the same separators.
+        \int_set:Nn \l_tmpb_int { \seq_count:N \l__rkpresentation_table_groups_seq }
+        \seq_map_indexed_inline:Nn \l__rkpresentation_table_groups_seq
+          {
+            \int_set:Nn \l_tmpa_int { \l_tmpa_int + \use_i:nn ##2 }
+            \tl_if_blank:oF { \use_ii:nn ##2 } { \bool_set_true:N \l__rkpresentation_table_grouplabel_bool }
+            \int_compare:nNnF {##1} = { 1 } { \tl_put_right:Nn \l__rkpresentation_table_groupline_tl { & } }
+            \int_compare:nNnTF {##1} < { \l_tmpb_int }
+              {
+                \tl_put_right:Nx \l__rkpresentation_table_groupline_tl
+                  { \exp_not:N \multicolumn { \use_i:nn ##2 }
+                    { \exp_not:n { >{\rkpresentation@tablecell}c!{\rkpresentation@tablesep} } }
+                    { \exp_not:o { \use_ii:nn ##2 } } }
+              }
+              {
+                \tl_put_right:Nx \l__rkpresentation_table_groupline_tl
+                  { \exp_not:N \multicolumn { \use_i:nn ##2 }
+                    { \exp_not:n { >{\rkpresentation@tablecell}c } }
+                    { \exp_not:o { \use_ii:nn ##2 } } }
+              }
+          }
+        \int_zero:N \l_tmpa_int
+        \seq_map_indexed_inline:Nn \l__rkpresentation_table_colspecs_seq
+          {
+            \tl_put_right:Nn \l__rkpresentation_table_spec_tl {##2}
+            \rkpresentation@tablegroupend {##1}
+          }
+      }
+    \bool_if:NTF \l__rkpresentation_table_grouplabel_bool
+      {
+        \rkpresentation@tablegrouprowtrue
+        \cs_set:Npx \rkpresentation@tablegroupline
+          { \exp_not:V \l__rkpresentation_table_groupline_tl \exp_not:N \\ }
+      }
+      {
+        \rkpresentation@tablegrouprowfalse
+        \cs_set:Npn \rkpresentation@tablegroupline { }
+      }
+  }
+\cs_new_protected:Npn \__rkpresentation_table_group_plain:n #1
+  { \__rkpresentation_table_group:nn {#1} { } }
+% Adds the separator after column #1 when a group (not the last) ends there.
+\cs_new_protected:Npn \rkpresentation@tablegroupend #1
+  {
+    \int_zero:N \l_tmpa_int
+    \seq_map_indexed_inline:Nn \l__rkpresentation_table_groups_seq
+      {
+        \int_add:Nn \l_tmpa_int { \use_i:nn ##2 }
+        \bool_lazy_and:nnT
+          { \int_compare_p:nNn { \l_tmpa_int } = {#1} }
+          { \int_compare_p:nNn {##1} < { \seq_count:N \l__rkpresentation_table_groups_seq } }
+          { \tl_put_right:Nn \l__rkpresentation_table_spec_tl { !{\rkpresentation@tablesep} } }
       }
   }
 % Rows split at top-level \\; blank rows dropped. The first row is the
@@ -1297,6 +1449,7 @@
   \ifstrequal{#2}{tabular*}%
     {\begin{tabular*}{#3}[t]{@{\hspace{\tabcolsep}\extracolsep{\fill}}#1@{\hspace{\tabcolsep}}}}%
     {\begin{tabular}[t]{@{\hspace{\tabcolsep}}#1@{\hspace{\tabcolsep}}}}%
+    \rkpresentation@tablegroupline
     \rkpresentation@tableheadrow\\%
     \noalign{\global\rkpresentation@tableheadfalse}%
     \ifnum#4=0 \expandafter\rkpresentation@tablebodyrows\fi
@@ -1358,10 +1511,10 @@
   \fi
 }
 % <reportkit-contract>
-% {"kind":"composition","description":"Slidetable","arguments":[{"name":"options","type":"options","description":"Optional keys: width=auto|full|prose (auto is full for three or more columns, prose for two), caption={...}, source={...}, note={...} (a run-in annotation before the caption, as \\RKKeyNote)."},{"name":"columns","type":"text","description":"One role letter per column: t text, n numeric (right-aligned), i identifier (monospace), c centred; l and r are accepted as t and n."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; place it in a frame or a composition such as evidenceslide or fullvisual."},{"code":"header_row","description":"The first row is the header: bold, white on the Ink band. Body rows follow without vertical rules or striping, closed by a hairline."},{"code":"table_font_floor","description":"Cells use the theme's table font and are never scaled; there is no resizebox path."},{"code":"no_overflow","description":"A table wider than its measure, or whose bottom (with its caption line) falls below the body area, emits PRESENTATION_TABLE_OVERFLOW naming the rows that fit; the check runs on the second TeX pass."},{"code":"run_in_caption","description":"caption and source keys produce the run-in line 'Table N. caption · Source: ...' under the table."}],"example":"\\begin{frame}\n\\begin{evidenceslide}{The edited close moves one return}\n\\begin{slidetable}[caption={Closes by entity.},source={Synthetic record.}]{i n n}\nEntity & Run A & Run B \\\\\nE0004 & 98.26 & \\RKKey{99.26} \\\\\n\\end{slidetable}\n\\end{evidenceslide}\n\\end{frame}","stability":"experimental","since":"1.11.0"}
+% {"kind":"composition","description":"Slidetable","arguments":[{"name":"options","type":"options","description":"Optional keys: width=auto|full|prose (auto is full for three or more columns, prose for two), caption={...}, source={...}, note={...} (a run-in annotation before the caption, as \\RKKeyNote), groups={1, 3=2024-01-01, 3=2024-01-02} (column spans in order, each optionally labelled)."},{"name":"columns","type":"text","description":"One role letter per column: t text, n numeric (right-aligned), i identifier (monospace), c centred; l and r are accepted as t and n."}],"constraints":[{"code":"content_only_wrap_in_frame","description":"Content only; place it in a frame or a composition such as evidenceslide or fullvisual."},{"code":"header_row","description":"The first row is the header: bold, white on the Ink band. Body rows follow without vertical rules or striping, closed by a hairline."},{"code":"table_font_floor","description":"Cells use the theme's table font and are never scaled; there is no resizebox path."},{"code":"no_overflow","description":"A table wider than its measure, or whose bottom (with its caption line) falls below the body area, emits PRESENTATION_TABLE_OVERFLOW naming the rows that fit; the check runs on the second TeX pass."},{"code":"run_in_caption","description":"caption and source keys produce the run-in line 'Table N. caption · Source: ...' under the table."},{"code":"column_groups","description":"groups= splits the columns into spans that must cover every column, or PRESENTATION_TABLE_GROUPS. A hairline separates the groups through every row; labels form a row above the header, inside the band, centred over their spans. Use labels for a table pivoted by date, and unlabelled spans for one series set down two blocks."}],"example":"\\begin{frame}\n\\begin{evidenceslide}{The edited close moves one return}\n\\begin{slidetable}[caption={Closes by entity.},source={Synthetic record.}]{i n n}\nEntity & Run A & Run B \\\\\nE0004 & 98.26 & \\RKKey{99.26} \\\\\n\\end{slidetable}\n\\end{evidenceslide}\n\\end{frame}","stability":"experimental","since":"1.11.0"}
 % </reportkit-contract>
 \NewDocumentEnvironment{slidetable}{O{} m +b}{%
-  \pgfkeys{/reportkit/slidetable/.cd,width=auto,caption={},source={},note={},#1}%
+  \pgfkeys{/reportkit/slidetable/.cd,width=auto,caption={},source={},note={},groups={},#1}%
   \stepcounter{rkpresentation@slidetables}%
   \rkpresentation@tablespec{#2}%
   \rkpresentation@tablerows{#3}%
@@ -1399,6 +1552,10 @@
     % The [t] table's height is the header's strut height; the band adds
     % the strut depth (array sets struts at .7/.3 of the stretched baseline).
     \rkpresentation@tablebanddepth=\RKTokPresentationTableRowStretch\dimexpr.3\baselineskip\relax
+    % A group label row comes first, so the band also covers the header row.
+    \ifrkpresentation@tablegrouprow
+      \advance\rkpresentation@tablebanddepth by \RKTokPresentationTableRowStretch\baselineskip
+    \fi
     \ifnum\rkpresentation@tablerowcount>0
       \global\rkpresentation@tablerowheight=\dimexpr(\rkpresentation@tabletotal-\ht\rkpresentation@tablebox-\rkpresentation@tablebanddepth)/\rkpresentation@tablerowcount\relax
     \else
