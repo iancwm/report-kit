@@ -7,6 +7,18 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- `slidetable` column groups: `groups={1, 3=2024-01-01, 3=2024-01-02}`.
+  - Labels form a row above the header, inside the band.
+  - A hairline separates the groups through every row.
+  - Unlabelled spans (`groups={3,3}`) mark the two blocks of one series.
+  - Spans that miss a column stop the build with
+    `PRESENTATION_TABLE_GROUPS`.
+  - Pivoted tables no longer need the dates in the caption.
+- `slidecode` strips the indentation its lines share, so an excerpt
+  quoted from inside a function starts at the box's edge.
+  - The width check counts the stripped lines.
+  - Only whole tab stops are stripped when the block has tabs.
+  - `dedent=false` keeps the indentation as written.
 - Render-QA lints for slide decks in `reportkit inspect` and every build:
   `RK_SLIDE_TEXT_OUTSIDE` (error), `RK_SLIDE_BOX_OVERLAP` (warning; error
   on `release`/`final`), `RK_SLIDE_SPARSE`, `RK_SLIDE_SMALL_TEXT`

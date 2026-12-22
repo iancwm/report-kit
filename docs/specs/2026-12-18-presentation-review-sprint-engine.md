@@ -1113,3 +1113,15 @@ Review of the course draft built on this engine (12 decks, 229 pages,
   headings move from slide to slide (Week 4 pp. 2–16); Week 1 p. 7 sets a
   ten-row table at 7.97 pt.
 
+Review of the Sprint B part 2 build (`b2efe57`, 2026-12-22):
+
+- Pivoted case tables set the dates only in the caption ("Left:
+  2024-01-01. Right: 2024-01-02.") and repeat the column names; two-block
+  tables say "Read down the left block, then the right". Added:
+  `slidetable` `groups=`, a labelled group row in the band and hairlines
+  between groups.
+- Code excerpts quoted from inside functions kept their source
+  indentation; Week 1 p. 12 started 8 to 12 columns in. Added: `slidecode`
+  strips the common indentation. listings ignores `gobble` for
+  `\lstinputlisting`, so the capture is rewritten to a second file.
+
