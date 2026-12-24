@@ -180,6 +180,21 @@ def test_math_scripts_below_the_floor_only_warn() -> None:
     assert found["RK_SLIDE_SMALL_TEXT"]["severity"] == "warning"
 
 
+def test_small_text_inside_an_imported_figure_only_warns() -> None:
+    figure = pymupdf.open()
+    source = figure.new_page(width=300, height=150)
+    source.insert_text((20, 50), "Freezer 2 breaches soon", fontsize=10, fontname="tiro")
+    doc = pymupdf.open()
+    page = _clean_page(doc)
+    page.show_pdf_page(pymupdf.Rect(80 * MM, 48 * MM, 130 * MM, 73 * MM), figure, 0)
+    found = _lint(page)
+    assert "RK_SLIDE_UNREADABLE_TEXT" not in found
+    assert found["RK_SLIDE_SMALL_TEXT"]["severity"] == "warning"
+
+    _text(page, 80, 74, "Typeset on the slide", size=4.2, width_mm=60)
+    assert _lint(page)["RK_SLIDE_UNREADABLE_TEXT"]["details"]["samples"] == ["Typeset on the slide"]
+
+
 def test_sparse_page_warns_unless_a_bar_closes_it() -> None:
     doc = pymupdf.open()
     page = _page(doc)

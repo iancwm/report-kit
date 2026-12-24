@@ -22,7 +22,8 @@ Code                       Check                                       Severity
 ``RK_SLIDE_DUPLICATE_TEXT``  a sentence of 4+ words repeated on a page  info
 ``RK_SLIDE_SMALL_TEXT``    body text below the theme's minimum size    warning
 ``RK_SLIDE_UNREADABLE_TEXT``  body text below the theme's hard floor   error
-                           (usually a scaled-down slide body)
+                           (usually a scaled-down slide body); text
+                           inside an imported figure only warns
 =========================  ==========================================  ========
 
 The module needs only a PyMuPDF document; it does not import PyMuPDF itself.
@@ -32,6 +33,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 import re
+import sys
 from typing import Any, Iterable
 
 from .diagnostics import make_diagnostic
@@ -129,6 +131,35 @@ def _spans(page: Any) -> list[dict[str, Any]]:
                 span = dict(span, text=text, ink=(core[0]["bbox"][0], core[-1]["bbox"][2]))
                 spans.append(span)
     return spans
+
+
+def _figure_text_origins(page: Any) -> set[tuple[float, float]]:
+    """Origins of the spans drawn by imported PDF figures (logos, charts,
+    screenshots) rather than typeset on the slide.
+
+    ``get_fonts`` names the form XObject that refers to each font. Font
+    names carry their subset tag here, so a figure set in the deck's own
+    typeface is still told apart from the slide.
+    """
+    direct, imported = set(), set()
+    for font in page.get_fonts(full=True):
+        (imported if font[-1] else direct).add(font[3])
+    if not imported - direct:
+        return set()
+    tools = sys.modules[type(page).__module__].TOOLS
+    before = tools.set_subset_fontnames()
+    tools.set_subset_fontnames(True)
+    try:
+        blocks = page.get_text("rawdict")["blocks"]
+    finally:
+        tools.set_subset_fontnames(before)
+    # MuPDF may cut long font names, so compare by prefix.
+    return {
+        tuple(span["origin"])
+        for block in blocks for line in block.get("lines", []) for span in line["spans"]
+        if any(name.startswith(span["font"]) for name in imported - direct)
+        and not any(name.startswith(span["font"]) for name in direct)
+    }
 
 
 def _visible_drawings(page: Any) -> list[dict[str, Any]]:
@@ -302,9 +333,13 @@ def lint_page(page: Any, number: int, path: Path, config: LintConfig, *, release
     body_small = [span for span in spans if span["size"] < config.min_text - 0.05
                   and span["bbox"][3] <= config.body_bottom + TOLERANCE]
     # RK_SLIDE_UNREADABLE_TEXT: the same text below the hard floor. Spans of
-    # one or two characters (math scripts, footnote marks) only warn.
+    # one or two characters (math scripts, footnote marks) and lettering
+    # inside an imported figure (a logo, a screenshot) only warn.
     unreadable = [span for span in body_small if span["size"] < config.unreadable_text - 0.05
                   and sum(char.isalnum() for char in span["text"]) > 2]
+    if unreadable:
+        in_figures = _figure_text_origins(page)
+        unreadable = [span for span in unreadable if tuple(span["origin"]) not in in_figures]
     if unreadable:
         sizes = sorted({round(span["size"], 1) for span in unreadable})
         found.append(_diagnostic(

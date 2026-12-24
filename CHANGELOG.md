@@ -11,7 +11,8 @@ tags on this repository, not a published package registry.
   now fails the build and `reportkit inspect` under every profile.
   - It catches slide bodies scaled down to fit. Text between 6 pt and 8 pt
     still gets the `RK_SLIDE_SMALL_TEXT` warning.
-  - Runs of one or two characters, such as math scripts, only warn.
+  - Runs of one or two characters, such as math scripts, and text inside an
+    imported figure, such as a logo or screenshot, only warn.
   - Themes set the floor with `\RKTokPresentationLintUnreadableTextSize`.
 - `slidetable` column groups: `groups={1, 3=2024-01-01, 3=2024-01-02}`.
   - Labels form a row above the header, inside the band.

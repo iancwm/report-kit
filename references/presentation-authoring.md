@@ -162,7 +162,7 @@ Cards in one `cardgrid` row share the height of the row's tallest card, and no c
 | `RK_SLIDE_TEXT_OUTSIDE` | Text past the side margins, or text that starts in the body and sets its baseline below the body bottom (82 mm) | error |
 | `RK_SLIDE_BOX_OVERLAP` | Two boxes that cross without one containing the other, or a label crossing a box edge | warning; error on `release` and `final` |
 | `RK_SLIDE_SPARSE` | A content page whose lowest content ends above 55 mm with no bar, or which has fewer than 30 words and no visual | warning |
-| `RK_SLIDE_UNREADABLE_TEXT` | Body text below 6 pt; runs of one or two characters, such as math scripts, only warn | error |
+| `RK_SLIDE_UNREADABLE_TEXT` | Body text below 6 pt; runs of one or two characters, such as math scripts, and text inside an imported figure only warn | error |
 | `RK_SLIDE_SMALL_TEXT` | Body text below 8 pt | warning |
 | `RK_SLIDE_DUPLICATE_TEXT` | A sentence of four or more words that appears twice on one page | info |
 
