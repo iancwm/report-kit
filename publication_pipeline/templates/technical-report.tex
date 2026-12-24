@@ -7,7 +7,11 @@
     \clearpage\thispagestyle{empty}\noindent
     \makebox[\textwidth][c]{\includegraphics[page=1,width=\textwidth,height=\textheight,keepaspectratio]{\RKPubCoverPath}}\clearpage
   \fi
-  \ifRKPubIsCombined
+  \ifRKPubCompactFront
+    % document.front_matter: compact -- title block, then the text, on page 1.
+    \RKSectionOpensPagefalse
+    \RKCompactTitle
+  \else\ifRKPubIsCombined
     \RKFrontMatterBegin
     \RKTitlePage[\RKPubSubtitle]{\RKPubTitle}
     \RKPubPublicationDetails
@@ -15,6 +19,6 @@
     \RKMainMatterBegin
   \else
     \maketitle
-  \fi
+  \fi\fi
 }
 \input{paged-base.tex}

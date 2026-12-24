@@ -866,7 +866,15 @@
 % <reportkit-contract>
 % {"kind":"command","description":"RKCode","arguments":[{"name":"code","type":"text","description":"A path, identifier, command or SQL keyword set inline in monospace."}],"constraints":[{"code":"inline_only","description":"Monospace in the theme's code colour at the surrounding size; for multi-line code use slidecode."}],"example":"Run \\RKCode{make check} before the build.","stability":"experimental","since":"1.11.0"}
 % </reportkit-contract>
-\NewDocumentCommand{\RKCode}{m}{{\ttfamily\color{\RKTokPresentationCodeColor}#1}}
+\NewDocumentCommand{\RKCode}{m}{{\ttfamily\color{\rkpresentation@inlinecodecolor}#1}}
+% The code colour is dark, so on a filled band (a slidetable header, \RKKey)
+% inline code takes the band's own text colour.
+\newif\ifrkpresentation@onband
+\newif\ifrkpresentation@tablehead
+\newcommand{\rkpresentation@inlinecodecolor}{%
+  \ifrkpresentation@tablehead white\else
+    \ifrkpresentation@onband white\else\RKTokPresentationCodeColor\fi
+  \fi}
 \newcommand{\rkpresentation@codecommand}{}
 \newcommand{\rkpresentation@codeoutput}{}
 \newcommand{\rkpresentation@codelanguage}{}
@@ -1185,7 +1193,8 @@
     body-bottom \the\dimexpr\RKTokPresentationBodyBottom\relax;
     sparse-bottom \the\dimexpr\RKTokPresentationLintSparseBottom\relax;
     sparse-words \RKTokPresentationLintSparseWords;
-    min-text \the\dimexpr\RKTokPresentationLintMinTextSize\relax}%
+    min-text \the\dimexpr\RKTokPresentationLintMinTextSize\relax;
+    unreadable-text \the\dimexpr\RKTokPresentationLintUnreadableTextSize\relax}%
 }
 \ExplSyntaxOn
 \str_new:N \l__rkpresentation_json_str
@@ -1263,7 +1272,6 @@
 \newlength{\rkpresentation@tabletotal}
 \newlength{\rkpresentation@tablerowheight}
 \newcount\rkpresentation@tablerowcount
-\newif\ifrkpresentation@tablehead
 \newif\ifrkpresentation@measuring
 \newcounter{rkpresentation@slidetables}
 \newcommand{\rkpresentation@tablewidthmode}{auto}
@@ -1475,7 +1483,7 @@
   \begingroup
     \setlength{\fboxsep}{.6mm}%
     \kern-\fboxsep
-    \colorbox{Accent}{\color{white}%
+    \colorbox{Accent}{\color{white}\rkpresentation@onbandtrue
       \edef\rkpresentation@family{\f@family}%
       \edef\rkpresentation@ttfamily{\ttdefault}%
       \ifx\rkpresentation@family\rkpresentation@ttfamily\else\bfseries\fi

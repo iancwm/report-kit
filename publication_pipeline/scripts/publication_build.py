@@ -81,6 +81,7 @@ from reportkit.authoring_ir import AuthoringValidationError  # noqa: E402
 from reportkit.config import (  # noqa: E402
     CONFIG_NAME,
     load_publication_config,
+    resolve_front_matter,
     resolve_license,
     resolve_document,
     resolve_effective_theme,
@@ -430,7 +431,7 @@ def _resolve_publication_date(value: str, *, now: datetime | None = None) -> str
 def write_metadata(
     path: Path, *, identity: dict[str, str], combined: bool, license_values: dict[str, str],
     cover_name: str | None, uses_tables: bool, uses_code: bool,
-    font_policy: str = "fallback", language: str | None = None,
+    font_policy: str = "fallback", language: str | None = None, front_matter: str = "full",
 ) -> None:
     """Emit the publication's identity as LaTeX macros.
 
@@ -449,6 +450,8 @@ def write_metadata(
         "\\RKPubUsesCodetrue" if uses_code else "\\RKPubUsesCodefalse",
         "\\newif\\ifRKPubIsCombined",
         "\\newif\\ifRKPubHasCover",
+        "\\newif\\ifRKPubCompactFront",
+        "\\RKPubCompactFronttrue" if front_matter == "compact" else "\\RKPubCompactFrontfalse",
         "\\RKPubIsCombinedtrue" if combined else "\\RKPubIsCombinedfalse",
         "\\RKPubHasCovertrue" if cover_name else "\\RKPubHasCoverfalse",
         f"\\newcommand{{\\RKPubTitle}}{{{tex_escape(identity['title'])}}}",
@@ -793,6 +796,11 @@ def _preflight(args: argparse.Namespace) -> _PreflightResult | int:
             profile=profile,
         )
     except (OSError, ValueError) as exc:
+        print(f"publication config: {exc}", file=sys.stderr)
+        return 2
+    try:
+        resolve_front_matter(config, profile)
+    except ValueError as exc:
         print(f"publication config: {exc}", file=sys.stderr)
         return 2
     try:
@@ -1453,6 +1461,7 @@ def build(args: argparse.Namespace) -> int:
             output / "metadata.tex", identity=identity, combined=args.mode == "combined",
             license_values=license_values, cover_name=cover_name, uses_tables=uses_tables, uses_code=uses_code,
             font_policy=font_policy, language=declared_language,
+            front_matter=resolve_front_matter(preflight.config, preflight.profile),
         )
         links_file = source_root / "links.yaml"
         if links_file.is_file():

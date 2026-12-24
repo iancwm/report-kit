@@ -74,6 +74,22 @@ is a ```` ```reportkit contents ```` fence. What each type renders:
 | equity-research | "In this report" page-numbered list sized for the sidebar |
 | presentation | Agenda frame listing every `sectiondivider` title |
 
+### Short handouts
+
+A combined technical report opens with a title page, a licence page and a
+contents page. For a handout of a few pages, start the text on page 1:
+
+```yaml
+document:
+  publication_type: technical-report
+  source_mode: markdown
+  front_matter: compact
+```
+
+The title block shows the title, author, subtitle and disclaimer. There is no
+contents page, `#` sections run on without a page break, and the licence and
+classification close the document. Other types and TeX sources reject `compact`.
+
 ## Presentations
 
 In slides, `\RKBibliography` is used outside any frame: it opens an

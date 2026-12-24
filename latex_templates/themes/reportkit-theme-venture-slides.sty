@@ -159,10 +159,12 @@
 % Render-QA lint thresholds (reportkit inspect): a content page is sparse
 % when its lowest content ends above LintSparseBottom with no bar, or it
 % holds fewer than LintSparseWords words and no visual; body text below
-% LintMinTextSize (captions and annotations sit at 8-8.5 pt) is flagged.
+% LintMinTextSize (captions and annotations sit at 8-8.5 pt) is flagged, and
+% below LintUnreadableTextSize it fails the build.
 \renewcommand{\RKTokPresentationLintSparseBottom}{55mm}
 \renewcommand{\RKTokPresentationLintSparseWords}{30}
 \renewcommand{\RKTokPresentationLintMinTextSize}{8pt}
+\renewcommand{\RKTokPresentationLintUnreadableTextSize}{6pt}
 \renewcommand{\RKTokPresentationBodyFont}{\fontsize{13pt}{17pt}\selectfont}
 \renewcommand{\RKTokPresentationCaptionFont}{\fontsize{8pt}{9.6pt}\selectfont}
 \renewcommand{\RKTokPresentationHeroValueFont}{\rkventure@displayface\fontsize{76pt}{78pt}\selectfont}

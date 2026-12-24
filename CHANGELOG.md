@@ -7,6 +7,19 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- `document.front_matter: compact` for Markdown technical reports, meant for
+  short handouts.
+  - The text starts on page 1 under a title block, with no title, licence or
+    contents pages.
+  - Sections no longer open a new page. The licence closes the document.
+  - The default, `full`, is unchanged.
+- `RK_SLIDE_UNREADABLE_TEXT` (error): slide body text below a 6 pt floor
+  now fails the build and `reportkit inspect` under every profile.
+  - It catches slide bodies scaled down to fit. Text between 6 pt and 8 pt
+    still gets the `RK_SLIDE_SMALL_TEXT` warning.
+  - Runs of one or two characters, such as math scripts, and text inside an
+    imported figure, such as a logo or screenshot, only warn.
+  - Themes set the floor with `\RKTokPresentationLintUnreadableTextSize`.
 - `slidetable` column groups: `groups={1, 3=2024-01-01, 3=2024-01-02}`.
   - Labels form a row above the header, inside the band.
   - A hairline separates the groups through every row.
@@ -286,6 +299,15 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- `\RKCode` is readable on a filled band. In a `slidetable` header or inside
+  `\RKKey` it printed dark text on the dark fill.
+- Short Markdown tables (about 20 lines or fewer) stay on one page in paged
+  documents, together with a heading directly above them.
+- Markdown tables with a row longer than 72 characters no longer get equal
+  column widths. Pandoc sizes those from the header dashes, and
+  `table-widths.lua` took the usual `|---|---|` for an author's choice.
+  Equal widths now follow the content; uneven dashes are still kept. A
+  full-width grid table with exactly equal columns is resized too.
 - `visualtext`, `chartslide` and `tableslide` frames start at the header
   origin. They have no header, so Beamer centred them vertically: a short
   visual dropped the text column down the slide (Week 3 pp. 4–13 of the
