@@ -19,7 +19,24 @@
 -- actually needs) reproduces a reasonable approximation of the same
 -- intent and, unlike the default, always wraps instead of overflowing.
 
+-- Pandoc also sizes pipe tables itself: when any row is longer than the
+-- reader's --columns (72), it derives the widths from the header dashes. The
+-- usual `|---|---|---|` then arrives as exactly equal widths that fill the
+-- line, which says nothing about the content. Those are treated as unsized;
+-- unequal dashes are an author's choice and are kept.
+
 local MIN_FRACTION = 0.12
+local EQUAL_TOLERANCE = 0.0001
+
+local function is_default_equal(colspecs)
+  local expected = 1 / #colspecs
+  for _, colspec in ipairs(colspecs) do
+    if colspec[2] == nil or math.abs(colspec[2] - expected) > EQUAL_TOLERANCE then
+      return false
+    end
+  end
+  return true
+end
 
 local function cell_text_length(cell)
   -- `pandoc.utils.stringify` flattens a cell's inline/block content to
@@ -51,8 +68,8 @@ function Table(tbl)
       break
     end
   end
-  if already_sized then
-    -- Respect an author (or a grid table) that already specified widths.
+  if already_sized and not is_default_equal(tbl.colspecs) then
+    -- Respect an author (or a grid table) that chose uneven widths.
     return tbl
   end
 

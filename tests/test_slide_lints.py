@@ -159,6 +159,27 @@ def test_small_body_text_warns() -> None:
     assert found["severity"] == "warning" and found["details"]["sizes"] == [7.0]
 
 
+def test_unreadable_body_text_is_an_error() -> None:
+    doc = pymupdf.open()
+    page = _clean_page(doc)
+    _text(page, 80, 50, "Second week: files missing", size=4.2, width_mm=60)
+    _text(page, 80, 60, "Received late", size=7, width_mm=60)
+    found = _lint(page)
+    unreadable = found["RK_SLIDE_UNREADABLE_TEXT"]
+    assert unreadable["severity"] == "error" and unreadable["details"]["sizes"] == [4.2]
+    assert found["RK_SLIDE_SMALL_TEXT"]["details"]["sizes"] == [7.0], "each size is reported once"
+    assert "RK_SLIDE_UNREADABLE_TEXT" not in _lint(page, LintConfig(unreadable_text=4.0))
+
+
+def test_math_scripts_below_the_floor_only_warn() -> None:
+    doc = pymupdf.open()
+    page = _clean_page(doc)
+    _text(page, 80, 50, "t1", size=5, width_mm=60)
+    found = _lint(page)
+    assert "RK_SLIDE_UNREADABLE_TEXT" not in found
+    assert found["RK_SLIDE_SMALL_TEXT"]["severity"] == "warning"
+
+
 def test_sparse_page_warns_unless_a_bar_closes_it() -> None:
     doc = pymupdf.open()
     page = _page(doc)
@@ -178,7 +199,7 @@ def test_sparse_page_warns_unless_a_bar_closes_it() -> None:
 
 def test_lint_config_reads_wrapped_log_records() -> None:
     record = ("REPORTKIT-PRESENTATION-LINT=margin-left 34.14322pt; margin-right 34.14322pt; "
-              "body-bottom 233.3346pt; sparse-bottom 156.49014pt; sparse-words 25; min-text 8.0pt")
+              "body-bottom 233.3346pt; sparse-bottom 156.49014pt; sparse-words 25; min-text 8.0pt; unreadable-text 5.0pt")
     wrapped = "\n".join(record[index:index + 79] for index in range(0, len(record), 79))
     log = (
         wrapped + "\n"
@@ -191,6 +212,7 @@ def test_lint_config_reads_wrapped_log_records() -> None:
     assert config.margin_left == pytest.approx(12 * MM, abs=0.05)
     assert config.body_bottom == pytest.approx(82 * MM, abs=0.05)
     assert config.sparse_words == 25
+    assert config.unreadable_text == pytest.approx(5.0, abs=0.05)
     assert config.surfaces == {1: "cover", 2: "content"}
     assert config.bars[2] == pytest.approx(72.1 * MM)
 
