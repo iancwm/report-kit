@@ -1,4 +1,4 @@
-% ReportKit v1.9.3 -- core document class
+% ReportKit v1.11.0 -- core document class
 % Project-local technical report grammar.
 % v1.1 adds structural pagination guards for section openings and diagrams.
 % v1.6 introduces a theme/publication-type architecture: typography,
