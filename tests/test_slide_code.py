@@ -250,3 +250,22 @@ def test_codeblock_uses_the_slide_code_font(tmp_path: Path) -> None:
     assert rc == 0, log[-3000:]
     keyword = _span(pymupdf.open(pdf)[0], "import")
     assert keyword["size"] >= 9.5 and keyword["color"] == ACCENT
+
+
+@pytest.mark.parametrize("theme", ["executive", "venture"])
+def test_inline_code_is_white_on_a_filled_band_only(tmp_path: Path, theme: str) -> None:
+    body = (
+        "\\begin{frame}\\begin{evidenceslide}{Code on a band}\n"
+        "\\begin{slidetable}{t t}\n"
+        "In \\RKCode{headcode} & Value \\\\\n"
+        "\\RKCode{bodycode} & \\RKKey{\\RKCode{keycode}} \\\\\n"
+        "\\end{slidetable}\n"
+        "Then \\RKCode{textcode}.\n"
+        "\\end{evidenceslide}\\end{frame}\n"
+    )
+    code, log, pdf = _compile(tmp_path, body, theme=theme)
+    assert code == 0, log[-3000:]
+    with pymupdf.open(pdf) as doc:
+        colours = {name: _span(doc[0], name)["color"] for name in ("headcode", "keycode", "bodycode", "textcode")}
+    assert colours["headcode"] == colours["keycode"] == 0xFFFFFF
+    assert colours["bodycode"] == colours["textcode"] != 0xFFFFFF

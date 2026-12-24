@@ -18,7 +18,8 @@ IDENTITY_KEYS = (
 )
 # ``source_mode`` (tex | markdown) and ``validation.require_declared_target``
 # belong to the agent reasoning loop's target lock (spec §4.2-§4.4).
-DOCUMENT_KEYS = ("main", "class", "engine", "theme", "publication_type", "paper", "source_mode")
+DOCUMENT_KEYS = ("main", "class", "engine", "theme", "publication_type", "paper", "source_mode", "front_matter")
+FRONT_MATTER_MODES = ("full", "compact")
 LICENSE_KEYS = ("content_license", "content_license_url", "classification")
 # Compatibility view retained for callers that imported this constant before
 # the publication registry became canonical. Values are derived from the
@@ -389,6 +390,23 @@ def _profile_section(config: dict[str, Any], name: str, profile: str | None) -> 
         }.get(name, ())
         values.update({key: value for key, value in profile_values.items() if key in allowed})
     return values
+
+
+def resolve_front_matter(config: dict[str, Any], profile: str | None = None) -> str:
+    """Return ``document.front_matter``: ``full`` (default) or ``compact``.
+
+    ``compact`` starts the text on page 1 under a title block. Only a Markdown
+    technical report has the engine-owned front matter it shortens.
+    """
+    document = resolve_document(config, profile)
+    value = document.get("front_matter")
+    if value in (None, ""):
+        return "full"
+    if value not in FRONT_MATTER_MODES:
+        raise ValueError(f"document.front_matter must be one of {', '.join(FRONT_MATTER_MODES)}; got {value!r}")
+    if value == "compact" and (document["publication_type"], document["source_mode"]) != ("technical-report", "markdown"):
+        raise ValueError("document.front_matter: compact needs publication_type technical-report and source_mode markdown")
+    return str(value)
 
 
 def resolve_document(config: dict[str, Any], profile: str | None = None) -> dict[str, Any]:

@@ -7,6 +7,12 @@ tags on this repository, not a published package registry.
 ## [Unreleased]
 
 ### Added
+- `document.front_matter: compact` for Markdown technical reports, meant for
+  short handouts.
+  - The text starts on page 1 under a title block, with no title, licence or
+    contents pages.
+  - Sections no longer open a new page. The licence closes the document.
+  - The default, `full`, is unchanged.
 - `RK_SLIDE_UNREADABLE_TEXT` (error): slide body text below a 6 pt floor
   now fails the build and `reportkit inspect` under every profile.
   - It catches slide bodies scaled down to fit. Text between 6 pt and 8 pt
@@ -293,6 +299,10 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- `\RKCode` is readable on a filled band. In a `slidetable` header or inside
+  `\RKKey` it printed dark text on the dark fill.
+- Short Markdown tables (about 20 lines or fewer) stay on one page in paged
+  documents, together with a heading directly above them.
 - Markdown tables with a row longer than 72 characters no longer get equal
   column widths. Pandoc sizes those from the header dashes, and
   `table-widths.lua` took the usual `|---|---|` for an author's choice.

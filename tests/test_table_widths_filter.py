@@ -41,3 +41,33 @@ def test_uneven_dashes_on_a_long_table_are_kept() -> None:
 def test_short_tables_still_follow_the_content() -> None:
     part, build, _ = _widths(_table("|---|---|---|", "A dated lookup of board lots"))
     assert build > part
+
+
+def _latex(markdown: str) -> str:
+    if shutil.which("pandoc") is None:
+        pytest.skip("pandoc not on PATH")
+    return subprocess.run(
+        ["pandoc", "-f", "markdown-raw_tex", "-t", "latex", "--lua-filter", str(FILTER)],
+        input=markdown, capture_output=True, text=True, timeout=60, check=True,
+    ).stdout
+
+
+def test_a_short_table_reserves_its_height() -> None:
+    out = _latex("Text.\n\n" + _table("|---|---|---|"))
+    assert out.index("Text.") < out.index(r"\RKReserveSpace{") < out.index(r"\begin{longtable}")
+
+
+def test_the_reservation_goes_before_a_heading_above_the_table() -> None:
+    out = _latex("Text.\n\n## Rules\n\n" + _table("|---|---|---|"))
+    assert out.index(r"\RKReserveSpace{") < out.index(r"\subsection{Rules}")
+
+
+def test_wrapped_cells_reserve_more_lines() -> None:
+    def lines(text: str) -> int:
+        return int(re.search(r"\\RKReserveSpace\{(\d+)", _latex(_table("|---|---|---|", text)))[1])
+    assert lines(LONG * 4) > lines("Short")
+
+
+def test_a_long_table_may_still_break() -> None:
+    rows = "".join(f"| {n} | b | c |\n" for n in range(40))
+    assert r"\RKReserveSpace" not in _latex("| Part | You build | Now |\n|---|---|---|\n" + rows)

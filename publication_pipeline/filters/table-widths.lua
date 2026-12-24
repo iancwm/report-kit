@@ -133,3 +133,68 @@ function Table(tbl)
   end
   return tbl
 end
+
+-- Keep a short table on one page. longtable may break after any row, so a
+-- four-row table near the page bottom leaves its last rows on the next page.
+-- Reserve the table's estimated height before it, and before a heading that
+-- introduces it (a break between the two would strand the heading). Longer
+-- tables still break and repeat their header. Slides ignore the reservation.
+local KEEP_LINES = 20       -- about 40% of an A4 text page
+local LINE_CHARS = 88       -- characters across a full-width table
+local FRAME_LINES = 3       -- rules and the space around the table
+local HEADING_LINES = 3
+
+local function row_lines(row, colspecs)
+  local lines = 1
+  for i, cell in ipairs(row.cells) do
+    local share = colspecs[i] and colspecs[i][2] or (1 / #colspecs)
+    local room = math.max(1, math.floor(share * LINE_CHARS))
+    local count = 0
+    local text = pandoc.utils.stringify(cell.contents)
+    for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+      count = count + math.max(1, math.ceil((utf8.len(line) or #line) / room))
+    end
+    lines = math.max(lines, count)
+  end
+  return lines
+end
+
+local function table_lines(tbl)
+  local lines = FRAME_LINES
+  local function add(rows)
+    for _, row in ipairs(rows) do
+      lines = lines + row_lines(row, tbl.colspecs)
+    end
+  end
+  add(tbl.head.rows)
+  for _, body in ipairs(tbl.bodies) do
+    add(body.body)
+  end
+  add(tbl.foot.rows)
+  if #tbl.caption.long > 0 then
+    lines = lines + 2
+  end
+  return lines
+end
+
+function Blocks(blocks)
+  if not FORMAT:match("latex") then
+    return nil
+  end
+  local out = pandoc.List()
+  for _, block in ipairs(blocks) do
+    if block.t == "Table" then
+      local lines = table_lines(block)
+      if lines <= KEEP_LINES then
+        local at = #out + 1
+        while at > 1 and out[at - 1].t == "Header" do
+          at = at - 1
+          lines = lines + HEADING_LINES
+        end
+        out:insert(at, pandoc.RawBlock("latex", "\\RKReserveSpace{" .. lines .. "\\baselineskip}"))
+      end
+    end
+    out:insert(block)
+  end
+  return out
+end

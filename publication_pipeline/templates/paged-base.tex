@@ -34,7 +34,31 @@
   \noindent\RKPath{\RKPubProjectURL}\par
 }
 
+% document.front_matter: compact. The title block carries the subtitle and the
+% disclaimer; the licence and classification close the document.
+\newcommand{\RKCompactTitle}{%
+  \maketitle
+  \ifx\RKPubSubtitle\RKPubTitle\else\if\relax\detokenize\expandafter{\RKPubSubtitle}\relax\else
+    {\sffamily\large\color{Muted}\RKPubSubtitle\par}\vspace{2mm}%
+  \fi\fi
+  \if\relax\detokenize\expandafter{\RKPubDisclaimer}\relax\else
+    {\sffamily\small\color{Muted}\RKPubDisclaimer\par}\vspace{2mm}%
+  \fi
+}
+\newcommand{\RKCompactDetails}{%
+  \par\RKReserveSpace{6\baselineskip}\vspace{8mm}%
+  \begingroup\sffamily\small\color{Muted}\raggedright
+  {\color{Hairline}\hrule}\vspace{2mm}%
+  Original prose and diagrams are licensed under
+  \href{\RKPubContentLicenseURL}{\RKPubContentLicense}. Code examples and
+  third-party assets retain their separate licences.
+  \if\relax\detokenize\expandafter{\RKPubClassification}\relax\else Classification: \RKPubClassification.\fi
+  \if\relax\detokenize\expandafter{\RKPubProjectURL}\relax\else\space\RKPath{\RKPubProjectURL}\fi
+  \par\endgroup
+}
+
 \begin{document}
 \RKFrontMatter
 \input{body.tex}
+\ifRKPubCompactFront\RKCompactDetails\fi
 \end{document}
