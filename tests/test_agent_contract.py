@@ -83,7 +83,7 @@ def test_every_in_tree_xparse_specifier_is_supported() -> None:
 def test_registry_is_complete_and_preserves_legacy_inventory() -> None:
     registry = generate_registry(REPO, strict=True)
     assert {kind: len(records) for kind, records in registry["primitives"].items()} == {
-        "callout": 14, "figure": 34, "chart": 15, "composition": 53, "command": 139,
+        "callout": 14, "figure": 34, "chart": 15, "composition": 57, "command": 144,
     }
     assert len(registry["figures"]) == 34
     assert len(registry["callouts"]["public"]) == 10
@@ -150,7 +150,7 @@ def test_context_is_versioned_filterable_and_legacy_compatible() -> None:
     context = build_context(REPO, kinds=["chart"], publication_type="equity-research")
     assert context["schema_version"] == "1.0.0"
     assert context["contract_version"] == "1.3.0"
-    assert context["reportkit_version"] == "1.9.3"
+    assert context["reportkit_version"] == "1.11.0"
     assert context["selection"] == {
         "publication_type": "equity-research", "requested_theme": "institutional-research",
         "requested_name": "institutional-research",
@@ -553,7 +553,7 @@ def test_toolchain_fingerprint_and_release_version_are_stable() -> None:
     assert set(lock["apt_packages"]) == set(lock["apt_package_versions"])
     fingerprint = toolchain_fingerprint(lock)
     assert fingerprint == "6e0fc8ea7889634d3c337eacc4e4f68adb10c2c968e2e7e683f5c24de07408e5"
-    assert REPORTKIT_VERSION == "1.9.3"
+    assert REPORTKIT_VERSION == "1.11.0"
     assert generate_registry(REPO)["class_version"] == REPORTKIT_VERSION
     assert load_toolchain_lock(REPO)["apt_package_versions"]
     dockerfile = (REPO / "toolchain" / "Dockerfile").read_text()

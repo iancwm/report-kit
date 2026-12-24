@@ -6,6 +6,11 @@ tags on this repository, not a published package registry.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-25
+
+1.10.0 was never tagged. Some entries below were already in the commit tagged
+`v1.9.3`, which this file listed as unreleased.
+
 ### Added
 - `document.front_matter: compact` for Markdown technical reports, meant for
   short handouts.
