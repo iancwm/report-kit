@@ -6,6 +6,11 @@ tags on this repository, not a published package registry.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-25
+
+1.10.0 was never tagged. Some entries below were already in the commit tagged
+`v1.9.3`, which this file listed as unreleased.
+
 ### Added
 - `document.front_matter: compact` for Markdown technical reports, meant for
   short handouts.
@@ -299,6 +304,9 @@ tags on this repository, not a published package registry.
   validation, mixed-pipeline, and build-report regression coverage.
 
 ### Fixed
+- `reportkit diagnose` no longer fails a clean log because a loaded package's
+  description mentions BibTeX. ReportKit's own bibliography package did,
+  which failed direct-TeX container builds.
 - `\RKCode` is readable on a filled band. In a `slidetable` header or inside
   `\RKKey` it printed dark text on the dark fill.
 - Short Markdown tables (about 20 lines or fewer) stay on one page in paged

@@ -27,7 +27,7 @@ Migrating an existing content branch out of this repo is covered in
 [`references/migrating-content-branches.md`](references/migrating-content-branches.md).
 
 ## 1. latex_templates/
-- `reportkit.cls` (v1.9.3), `reportkit-core.sty`, `reportkit-boxes.sty`,
+- `reportkit.cls` (v1.11.0), `reportkit-core.sty`, `reportkit-boxes.sty`,
   `reportkit-code.sty`, `reportkit-diagrams.sty`, `reportkit-grammar.sty`,
   `reportkit-pandoc.sty`, and `reportkit-longform.sty` — the core document
   class and style files. The public diagram DSL covers positioning, risk,
@@ -228,7 +228,7 @@ setup and build flow.
 
 ## Versioning
 
-Releases are git tags (for example `v1.9.3`) on this repo, not a zip or package
+Releases are git tags (for example `v1.11.0`) on this repo, not a zip or package
 registry. The ReportKit release version and machine-contract version are
 independent; see [`references/agent-contract.md`](references/agent-contract.md)
 and `CHANGELOG.md`.

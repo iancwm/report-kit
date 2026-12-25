@@ -266,6 +266,9 @@ _OVERFULL = re.compile(
     r"(?:\s+in\s+paragraph\s+at\s+lines\s+(?P<line>\d+)(?:--(?P<line_end>\d+))?)?",
     re.IGNORECASE,
 )
+# "Package: name 2026/10/03 v1.0.0 description" records a loaded file. Its
+# description is free text ("ReportKit BibTeX bibliography"), not a problem.
+_LOADED_BANNER = re.compile(r"(?:Document Class|Package|File): \S+ \d{4}[/-]\d{2}[/-]\d{2}\b")
 _UNDERFULL = re.compile(r"Underfull\s+\\hbox(?:\s*\(badness\s+(?P<badness>\d+)\))?", re.IGNORECASE)
 
 
@@ -504,7 +507,7 @@ def inspect_log(
         ("package_warning", re.compile(r"Package .*? Warning:", re.IGNORECASE)),
     )
     for physical_line, raw in enumerate(lines, 1):
-        if physical_line in allowlisted_lines:
+        if physical_line in allowlisted_lines or _LOADED_BANNER.match(raw):
             continue
         for kind, pattern in line_patterns:
             if pattern.search(raw):

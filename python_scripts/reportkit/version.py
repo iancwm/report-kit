@@ -1,6 +1,6 @@
 """ReportKit public and machine-contract version identifiers."""
 
-REPORTKIT_VERSION = "1.9.3"
+REPORTKIT_VERSION = "1.11.0"
 CONTRACT_VERSION = "1.3.0"
 CONTEXT_SCHEMA_VERSION = "1.0.0"
 DIAGNOSTIC_SCHEMA_VERSION = "1.0.0"
