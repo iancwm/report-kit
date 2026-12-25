@@ -26,3 +26,16 @@ def test_actionable_diagnostics_fail():
     assert result["counts"]["ignored_error"] == 1
     assert result["counts"]["undefined"] == 1
     assert result["counts"]["duplicate_label"] == 1
+
+
+def test_a_loaded_package_banner_is_not_a_bibliography_warning():
+    banner = "Package: reportkit-bibliography 2026/10/03 v1.0.0 ReportKit BibTeX bibliography"
+    result = inspect_diagnostics(banner + "\n", underfull_badness=4000, allowlist=[])
+    assert result["passed"]
+    assert result["diagnostics"] == []
+
+
+def test_a_missing_bbl_still_fails():
+    result = inspect_diagnostics("No file publication.bbl.\n", underfull_badness=4000, allowlist=[])
+    assert not result["passed"]
+    assert result["diagnostics"][0]["type"] == "bibliography_warning"
