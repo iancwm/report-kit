@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install the TeX dependencies for a fresh Debian/Ubuntu clone, then prove
-# that a LuaLaTeX ReportKit document compiles. --check only runs the proof.
+# that LuaLaTeX and pdfLaTeX ReportKit documents compile. --check only runs
+# the proof.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,6 +42,9 @@ if [[ "${1:-}" != "--check" ]]; then
   "${ADMIN[@]}" install -Dm644 "$ROOT/font_data/LinBiolinum_K.otf" \
     "$TEXMF_LOCAL/fonts/opentype/public/libertine-stub/LinBiolinum_K.otf"
   "${ADMIN[@]}" mktexlsr "$TEXMF_LOCAL"
+  # pdfLaTeX reads Type 1 fonts through these maps. Without them it falls back
+  # to bitmaps and stops on "auto expansion is only possible with scalable fonts".
+  "${ADMIN[@]}" updmap-sys --enable Map=libertinus.map --enable Map=libertinust1math.map
   FONT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/fonts/reportkit"
   mkdir -p "$FONT_DIR"
   install -m644 "$ROOT"/font_data/GoogleSans-{Regular,Medium,Bold}.ttf "$FONT_DIR/"
@@ -50,7 +54,7 @@ if [[ "${1:-}" != "--check" ]]; then
   fi
 fi
 
-for command in lualatex kpsewhich; do
+for command in lualatex pdflatex kpsewhich; do
   command -v "$command" >/dev/null 2>&1 || { echo "Missing $command" >&2; exit 1; }
 done
 
@@ -68,12 +72,21 @@ cat > "$WORKDIR/institutional.tex" <<'TEX'
 LuaLaTeX setup verified.
 \end{document}
 TEX
-for document in editorial institutional; do
+# Body text, bold, mono and inline maths together use both Libertinus maps.
+cat > "$WORKDIR/technical.tex" <<'TEX'
+\documentclass[theme=default,publication-type=technical-report]{reportkit}
+\begin{document}
+pdfLaTeX setup verified: \textbf{bold}, \texttt{mono} and $\alpha + x_1 \leq \sum_i y_i$.
+\end{document}
+TEX
+for job in lualatex:editorial lualatex:institutional pdflatex:technical; do
+  engine="${job%%:*}"
+  document="${job#*:}"
   if ! (cd "$WORKDIR" && TEXINPUTS=".:$ROOT/latex_templates//:" \
-    lualatex -interaction=nonstopmode -halt-on-error -file-line-error "./$document.tex" > "$document.log" 2>&1); then
-    echo "LuaLaTeX $document smoke test failed; see the final error below:" >&2
+    "$engine" -interaction=nonstopmode -halt-on-error -file-line-error "./$document.tex" > "$document.log" 2>&1); then
+    echo "$engine $document smoke test failed; see the final error below:" >&2
     tail -40 "$WORKDIR/$document.log" >&2
     exit 1
   fi
 done
-echo "LuaLaTeX and the ReportKit editorial and institutional themes compile successfully."
+echo "The ReportKit editorial and institutional themes compile with LuaLaTeX, and the default theme compiles with pdfLaTeX."

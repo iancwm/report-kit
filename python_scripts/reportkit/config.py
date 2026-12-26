@@ -51,7 +51,7 @@ OUTPUT_KEYS = ("directory",)
 BIBLIOGRAPHY_KEYS = ("file", "style", "title", "include_uncited")
 # Release gate: regular expressions that must not occur in the built PDF's
 # text. Matches are errors under the final/release profiles, info otherwise.
-RELEASE_KEYS = ("forbid_text",)
+RELEASE_KEYS = ("forbid_text", "forbid_placeholders")
 STRICT_PROFILES = frozenset({"final", "release"})
 # Presentation build options: ``mode`` slides (default) or handout (Beamer's
 # handout option: overlays collapse, one page per frame); ``require_notes``
@@ -578,7 +578,8 @@ def resolve_validation(config: dict[str, Any], profile: str | None = None) -> di
 
 
 def resolve_release(config: dict[str, Any], profile: str | None = None) -> dict[str, Any]:
-    """Resolve the release gate: ``forbid_text`` patterns and their severity.
+    """Resolve the release gate: ``forbid_text`` patterns, the opt-in
+    ``forbid_placeholders`` list, and their severity.
 
     Patterns are validated as regular expressions here so a bad pattern is a
     configuration error before any compile, not a crash after it.
@@ -595,7 +596,12 @@ def resolve_release(config: dict[str, Any], profile: str | None = None) -> dict[
         except re.error as exc:
             raise ValueError(f"release.forbid_text pattern {pattern!r} is not a valid regular expression: {exc}") from exc
     strict = (profile or "draft").casefold() in STRICT_PROFILES
-    return {"forbid_text": list(patterns), "severity": "error" if strict else "info"}
+    placeholders = section.get("forbid_placeholders")
+    if placeholders is None:
+        placeholders = False
+    if not isinstance(placeholders, bool):
+        raise ValueError("release.forbid_placeholders must be true or false")
+    return {"forbid_text": list(patterns), "forbid_placeholders": placeholders, "severity": "error" if strict else "info"}
 
 
 def resolve_presentation(config: dict[str, Any], profile: str | None = None) -> dict[str, Any]:

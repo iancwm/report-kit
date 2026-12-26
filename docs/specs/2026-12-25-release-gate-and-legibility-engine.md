@@ -1,8 +1,8 @@
 # Release gate and legibility: engine follow-up to the ten-week review
 
-**Status:** Proposed; not started
+**Status:** E1 to E6 implemented on branch; not released. Pinned-image build and human visual review remain
 **Date:** 2026-12-25
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 **Repository:** `iancwm/report-kit` (this repository)
 **Companion:** `docs/mqf-course-docs/02-specs/SPEC-15-review-synthesis-and-release.md` in
 `iancwm/quant-finance-data-engineering-course`
@@ -145,4 +145,30 @@ Tagged PDF stays a no-go. Rerun the spike when the pinned TeX image next changes
   `RK_SLIDE_BOX_OVERLAP` except, at most, Week 7 slide 8, which needs a look.
 
 **Limits of the evidence.** Builds used TeX Live 2023 on Ubuntu 24.04, not the pinned image. The E1 and
-E3 trials ran outside the repository, and no engine file has been changed.
+E3 trials ran outside the repository, before any engine file was changed. Section 6 records what
+was built and checked afterwards.
+
+## 6. Implementation record, 2026-12-26
+
+- **E1.** Letter heights are fixed ratios of the size: 0.72 for capitals and 0.22 for descenders. Full-body
+  glyphs such as CJK use 0.88. Operators and dashes use 0.50, because a "×" on Week 7 slide 8 was reported in error.
+- **E2.** `--check` passes with both maps and exits 1 with either one disabled. It also passes with
+  `cm-super` removed, so that package is not needed. This ran on Ubuntu 24.04. No clean container
+  was tried, because Docker was not available.
+- **E3, E4.** No contrast finding remains in the ten course decks, the executive examples or the
+  venture example. The venture example passes, so the lint has no exemption for experimental themes.
+- **E5, E6.** Implemented as written.
+
+- **Checks.** Ruff is clean. The full test suite, run in parallel, gives 1131 passed and 3 failed. All three come
+  from how the run was set up, and each passes when run alone: two match text that TeX wraps under
+  a long temporary path, and one simulates a missing PyMuPDF that `REPORTKIT_PDF_PYTHON` overrides.
+  The missing-PyMuPDF failure is the same on `v1.11.0`. Every other part of
+  `scripts/acceptance_check.sh --require-tex` passes.
+
+**Found on the way, not caused by these units.** The executive canonical and density examples fail a
+release build on real `RK_SLIDE_BOX_OVERLAP` findings: canonical slides 4, 5, 6 and 8, and density
+slide 8. In the reportflow, boxes overlap and arrows point backwards. A quadrant label crosses its cell.
+Fix them before the visual baselines are refreshed.
+
+**Still open.** The build in the pinned image, the refreshed executive baseline, a clean-container run
+of `setup_tex.sh`, and human review.

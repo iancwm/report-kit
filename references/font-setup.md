@@ -2,8 +2,9 @@
 
 For a fresh Debian/Ubuntu environment, run `scripts/setup_tex.sh` from the
 ReportKit clone. It installs the TeX packages, bundled Libertinus subset,
-LinBiolinum stub, and Google Sans fixtures, then compiles both LuaLaTeX theme
-smoke documents. Use `scripts/setup_tex.sh --check` to verify an existing
+LinBiolinum stub, and Google Sans fixtures, and enables the two Libertinus font
+maps. It then compiles two LuaLaTeX theme smoke documents and one pdfLaTeX
+technical report. Use `scripts/setup_tex.sh --check` to verify an existing
 installation. The manual steps below are for other setups or troubleshooting.
 
 `reportkit.cls` requires the Libertinus font packages (`libertinus`,

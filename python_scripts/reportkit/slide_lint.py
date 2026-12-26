@@ -24,12 +24,17 @@ Code                       Check                                       Severity
 ``RK_SLIDE_UNREADABLE_TEXT``  body text below the theme's hard floor   error
                            (usually a scaled-down slide body); text
                            inside an imported figure only warns
+``RK_SLIDE_LOW_CONTRAST``  text whose fill is too close to the colour  warning
+                           behind it (4.5:1, or 3:1 from 14 pt); text  (error
+                           inside an imported figure is skipped        on
+                                                                       release)
 =========================  ==========================================  ========
 
 The module needs only a PyMuPDF document; it does not import PyMuPDF itself.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 import re
@@ -43,6 +48,18 @@ TOLERANCE = 0.5  # pt: PDF coordinates carry rounding from TeX's sp grid.
 # Large type overshoots its box by a fraction of a millimetre (side
 # bearings), so the margin check allows 1 mm.
 MARGIN_TOLERANCE = 1.0 * MM
+# Ink heights as a share of the type size. A word rectangle from the PDF spans
+# the font's full ascent and descent, which is taller than any letter.
+CAP_HEIGHT = 0.72
+DESCENDER_DEPTH = 0.22
+FULL_HEIGHT = 0.88  # CJK and other full-body glyphs
+SYMBOL_HEIGHT = 0.50  # operators and dashes, which stop well below the capitals
+_SYMBOLS = frozenset("×÷+−=<>~·•–—-←→*")
+_DESCENDERS = frozenset("gjpqyQJ,;()[]{}|/\\_$@§¶ß")
+# WCAG 2.2 SC 1.4.3 asks for 3:1 instead of 4.5:1 on large text.
+LARGE_TEXT = 14.0
+LARGE_TEXT_CONTRAST = 3.0
+CONTRAST_DPI = 100
 _LINT_RECORD = re.compile(r"REPORTKIT-PRESENTATION-LINT=(?P<body>.*)")
 _PAGE_RECORD = re.compile(r"REPORTKIT-PRESENTATION-PAGE=page (?P<page>\d+); surface (?P<surface>[A-Za-z-]+)")
 _BAR_RECORD = re.compile(r"REPORTKIT-PRESENTATION-BAR=page (?P<page>\d+);\s*top (?P<top>[\d.]+)mm")
@@ -62,6 +79,7 @@ class LintConfig:
     sparse_words: int = 30
     min_text: float = 8.0
     unreadable_text: float = 6.0
+    min_contrast: float = 4.5
     surfaces: dict[int, str] = field(default_factory=dict)
     bars: dict[int, float] = field(default_factory=dict)
     from_log: bool = False
@@ -105,6 +123,8 @@ def read_lint_config(log_text: str | None) -> LintConfig:
                 setattr(config, key.replace("-", "_"), _tex_pt(dimen.group("value")))
             elif key == "sparse-words" and value.isdigit():
                 config.sparse_words = int(value)
+            elif key == "min-contrast" and re.fullmatch(r"\d+(?:\.\d+)?", value):
+                config.min_contrast = float(value)
     for match in _PAGE_RECORD.finditer(text):
         config.surfaces[int(match.group("page"))] = match.group("surface")
     for match in _BAR_RECORD.finditer(text):
@@ -240,15 +260,127 @@ def _diagnostic(code: str, message: str, severity: str, path: Path, page: int, r
     )
 
 
-def _overlap_findings(page: Any, boxes: list[Any], words: list[tuple]) -> list[dict[str, Any]]:
+def _ink_words(page: Any) -> list[tuple[Any, str]]:
+    """Words with the rectangle their letters cover: cap height to baseline,
+    plus the descender depth when a letter descends.
+
+    Lines that are not horizontal keep their full character boxes.
+    """
+    rect_type = type(page.rect)
+    found: list[tuple[Any, str]] = []
+
+    def flush(chars: list[tuple[dict[str, Any], float]], horizontal: bool) -> None:
+        if not chars:
+            return
+        text = "".join(char["c"] for char, _ in chars)
+        x0 = min(char["bbox"][0] for char, _ in chars)
+        x1 = max(char["bbox"][2] for char, _ in chars)
+        if horizontal:
+            tops, bottoms = [], []
+            for char, size in chars:
+                full = ord(char["c"][0]) >= 0x2E80
+                baseline = char["origin"][1]
+                height = FULL_HEIGHT if full else SYMBOL_HEIGHT if char["c"] in _SYMBOLS else CAP_HEIGHT
+                tops.append(baseline - height * size)
+                bottoms.append(baseline + (DESCENDER_DEPTH * size if full or char["c"] in _DESCENDERS else 0.0))
+            y0, y1 = min(tops), max(bottoms)
+        else:
+            y0 = min(char["bbox"][1] for char, _ in chars)
+            y1 = max(char["bbox"][3] for char, _ in chars)
+        found.append((rect_type(x0, y0, x1, y1), text))
+
+    for block in page.get_text("rawdict")["blocks"]:
+        for line in block.get("lines", []):
+            cosine, sine = line.get("dir", (1.0, 0.0))
+            horizontal = cosine > 0.999 and abs(sine) < 0.02
+            word: list[tuple[dict[str, Any], float]] = []
+            for span in line["spans"]:
+                for char in span.get("chars", []):
+                    if char["c"].isspace() or not char["c"]:
+                        flush(word, horizontal)
+                        word = []
+                    else:
+                        word.append((char, span["size"]))
+            flush(word, horizontal)
+    return found
+
+
+def _luminance(rgb: tuple[int, int, int]) -> float:
+    channels = [value / 255 for value in rgb]
+    linear = [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def contrast_ratio(first: tuple[int, int, int], second: tuple[int, int, int]) -> float:
+    """WCAG contrast ratio between two sRGB colours."""
+    light, dark = sorted((_luminance(first), _luminance(second)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def _background(pixmap: Any, bbox: Any, fill: tuple[int, int, int]) -> tuple[int, int, int] | None:
+    """The most common pixel in a span's box, as the colour behind the text.
+
+    Heavy large type can cover more of its box than the background does.
+    When the most common pixel is the text's own fill, another colour that
+    covers a fifth of the box is taken instead; with no such colour the text
+    really is invisible.
+    """
+    zoom, width, step = CONTRAST_DPI / 72, pixmap.width, pixmap.n
+    x0, x1 = max(0, int(bbox[0] * zoom)), min(width, int(bbox[2] * zoom) + 1)
+    y0, y1 = max(0, int(bbox[1] * zoom)), min(pixmap.height, int(bbox[3] * zoom) + 1)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    samples, stride = pixmap.samples_mv, pixmap.stride
+    counts: Counter[tuple[int, int, int]] = Counter()
+    for y in range(y0, y1):
+        row = bytes(samples[y * stride + x0 * step:y * stride + x1 * step])
+        counts.update(zip(row[0::step], row[1::step], row[2::step]))
+    ranked = counts.most_common(4)
+    total = sum(counts.values())
+    for colour, count in ranked:
+        if max(abs(a - b) for a, b in zip(colour, fill)) > 8 and count >= total / 5:
+            return colour
+    return ranked[0][0]
+
+
+def _low_contrast(page: Any, spans: list[dict[str, Any]], config: LintConfig) -> list[dict[str, Any]]:
+    candidates = [span for span in spans
+                  if len(span["text"].strip()) >= 2 and any(char.isalnum() for char in span["text"])
+                  and span.get("alpha", 255) > 0]
+    if not candidates:
+        return []
+    in_figures = _figure_text_origins(page)
+    pixmap = page.get_pixmap(dpi=CONTRAST_DPI, alpha=False)
+    if pixmap.n != 3:
+        return []
+    low = []
+    for span in candidates:
+        if tuple(span["origin"]) in in_figures:
+            continue
+        colour = int(span["color"])
+        fill = ((colour >> 16) & 255, (colour >> 8) & 255, colour & 255)
+        behind = _background(pixmap, span["bbox"], fill)
+        if behind is None:
+            continue
+        opacity = span.get("alpha", 255) / 255
+        seen = tuple(round(a * opacity + b * (1 - opacity)) for a, b in zip(fill, behind))
+        ratio = contrast_ratio(seen, behind)
+        needed = min(LARGE_TEXT_CONTRAST, config.min_contrast) if span["size"] >= LARGE_TEXT else config.min_contrast
+        if ratio < needed:
+            low.append({
+                "text": span["text"].strip()[:40], "ratio": int(ratio * 100) / 100, "needed": needed,
+                "colour": "#%02X%02X%02X" % seen, "background": "#%02X%02X%02X" % behind,
+            })
+    return low
+
+
+def _overlap_findings(page: Any, boxes: list[Any], words: list[tuple[Any, str]]) -> list[dict[str, Any]]:
     findings: list[dict[str, Any]] = []
     for index, first in enumerate(boxes):
         for second in boxes[index + 1:]:
             if _crosses(first, second):
                 findings.append({"kind": "boxes", "boxes": [_rect_mm(first), _rect_mm(second)]})
-    rect_type = type(page.rect)
-    for x0, y0, x1, y1, text, *_ in words:
-        word = rect_type(x0, y0, x1, y1)
+    for word, text in words:
         for box in boxes:
             if _crosses(word, box):
                 findings.append({"kind": "text", "text": text, "box": _rect_mm(box)})
@@ -292,7 +424,7 @@ def lint_document(doc: Any, path: Path, config: LintConfig, *, release: bool = F
 def lint_page(page: Any, number: int, path: Path, config: LintConfig, *, release: bool = False) -> list[dict[str, Any]]:
     media = page.rect
     spans = _spans(page)
-    words = page.get_text("words")
+    words = _ink_words(page)
     boxes = _boxes(page)
     found: list[dict[str, Any]] = []
     surface = config.surfaces.get(number, "content")
@@ -360,6 +492,19 @@ def lint_page(page: Any, number: int, path: Path, config: LintConfig, *, release
             f"page {number}: text at {', '.join(f'{size:g}' for size in small)} pt is below the {round(config.min_text, 1):g} pt minimum",
             "warning", path, number, "Cut the text or split the slide instead of reducing the type size.",
             sizes=small, minimum_pt=round(config.min_text, 2), samples=samples,
+        ))
+
+    # RK_SLIDE_LOW_CONTRAST
+    low = _low_contrast(page, spans, config)
+    if low:
+        worst = min(low, key=lambda item: item["ratio"])
+        found.append(_diagnostic(
+            "RK_SLIDE_LOW_CONTRAST",
+            f"page {number}: {len(low)} text run(s) below the contrast minimum "
+            f"(worst {worst['ratio']:g}:1 for {worst['text']!r}, needs {worst['needed']:g}:1)",
+            "error" if release else "warning", path, number,
+            "Use a darker text colour, or a lighter fill behind the text.",
+            runs=low[:12],
         ))
 
     # RK_SLIDE_DUPLICATE_TEXT

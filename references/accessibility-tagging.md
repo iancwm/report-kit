@@ -30,8 +30,12 @@ release and is not a release gate.
 
 The hard accessibility requirements that do ship are PDF metadata, language,
 bookmarks, meaningful link text, and diagram `description=` alternatives. The
-diagram alternative currently uses a PDF `/ActualText` marked-content span;
-that intentionally replaces extraction of labels inside the figure. A future
-tagging spike should be rerun after upgrading the TeX format and should verify
-both tagged structure and preservation of inner diagram text before replacing
-that fallback.
+diagram alternative is a zero-width PDF `/ActualText` marked-content span
+beside the figure. It does not replace the labels inside the figure, which stay
+extractable. ReportKit's own checks can read the description, but because the
+PDF has no tag structure, a screen reader may never announce it. Say what the
+reader needs from a diagram in the slide or report text as well.
+
+A future tagging spike should be rerun when the pinned TeX image next changes.
+It should verify both tagged structure and preservation of inner diagram text
+before replacing that fallback.

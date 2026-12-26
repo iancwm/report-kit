@@ -34,7 +34,7 @@ and [references/documentation-status.md](references/documentation-status.md).
 | [2026-09-28-reportkit-presentation-style-plan.md](docs/superpowers/plans/2026-09-28-reportkit-presentation-style-plan.md) | Proposed; not started. Adds venture explanatory patterns (before/after, funnel, connected framework) and an `analyst-briefing` slides theme. Re-scope step 3 against the merged venture polish work (`fix/venture-presentation-polish`, 2026-09-26). The spec it cites is not checked in. | P3 |
 | [2026-10-03-reportkit-bibliography-and-contents-spec.md](docs/superpowers/specs/2026-10-03-reportkit-bibliography-and-contents-spec.md) | Implemented on branch; human visual review of the six skins remains. | P2 |
 | [2026-10-03-reportkit-bibliography-and-contents.md](docs/superpowers/plans/2026-10-03-reportkit-bibliography-and-contents.md) | Implemented on branch; human visual review of the six skins remains. | P2 |
-| [2026-12-25-release-gate-and-legibility-engine.md](docs/specs/2026-12-25-release-gate-and-legibility-engine.md) | Proposed; not started. Six units: overlap lint, native set-up, amber contrast, contrast lint, placeholder gate, accessibility note. | P1 |
+| [2026-12-25-release-gate-and-legibility-engine.md](docs/specs/2026-12-25-release-gate-and-legibility-engine.md) | E1–E6 implemented on branch, not released. The pinned-image build, refreshed executive baseline, clean-container set-up run and human visual review remain. The executive canonical and density examples fail a release build on real box overlaps that predate this work. | P1 |
 
 ## Open work
 
@@ -311,6 +311,9 @@ from a session provisioned this way.
 
 ## History
 
+- 2026-12-26: implemented the six release-gate and legibility units (overlap lint, font maps,
+  executive amber, contrast lint, placeholder gate, accessibility note). The spec's
+  section 6 records the checks and the pre-existing example overlaps found on the way.
 - 2026-12-25: added the proposed release-gate and legibility engine spec, which
   comes from three reviews of the ten-week course PDFs. No unit has started, and
   no engine code changed.

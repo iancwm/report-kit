@@ -705,7 +705,7 @@ def _release_diagnostics(root: Path, config: dict[str, Any], profile: str | None
     try:
         resolve_release(config, profile)
     except ValueError as exc:
-        diagnostics.append(make_diagnostic("configuration_error", str(exc), code="RK_CONFIG_RELEASE", primitive="release.forbid_text"))
+        diagnostics.append(make_diagnostic("configuration_error", str(exc), code="RK_CONFIG_RELEASE", primitive="release"))
     main = document.get("main")
     if str(document.get("source_mode") or "") != "tex" or not main:
         return diagnostics
@@ -867,11 +867,13 @@ def _run_inspect(args: argparse.Namespace) -> int:
     try:
         release_gate = resolve_release(load_publication_config(source_root / CONFIG_NAME), args.profile)
     except ValueError:
-        release_gate = {"forbid_text": [], "severity": "info"}
+        release_gate = {"forbid_text": [], "forbid_placeholders": False, "severity": "info"}
     lint_args = ["--slide-lints", args.slide_lints, *(["--release"] if release else [])]
     for pattern in release_gate["forbid_text"]:
         lint_args.append(f"--forbid-text={pattern}")
-    if release_gate["forbid_text"]:
+    if release_gate["forbid_placeholders"]:
+        lint_args.append("--forbid-placeholders")
+    if release_gate["forbid_text"] or release_gate["forbid_placeholders"]:
         lint_args += ["--forbid-text-severity", release_gate["severity"]]
     configured_python = os.environ.get("REPORTKIT_PDF_PYTHON")
     candidate = Path(configured_python).expanduser() if configured_python else _output_root(args, source_root) / ".venv" / "bin" / "python"
@@ -906,6 +908,7 @@ def _run_inspect(args: argparse.Namespace) -> int:
             result = inspect_pdf(
                 pdf, slide_lints={"auto": None, "on": True, "off": False}[args.slide_lints], release=release,
                 forbid_text=release_gate["forbid_text"], forbid_text_severity=release_gate["severity"],
+                forbid_placeholders=release_gate["forbid_placeholders"],
             )
         except ModuleNotFoundError as exc:
             message = f"PDF inspection requires PyMuPDF; run publication_pipeline/scripts/setup.sh or set REPORTKIT_PDF_PYTHON ({exc})"

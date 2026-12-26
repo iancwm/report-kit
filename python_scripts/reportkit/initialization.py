@@ -37,6 +37,8 @@ document:
   theme:
 validation:
   require_declared_target: true
+release:
+  forbid_placeholders: true   # a release build fails on TBC, TODO, "[fill in]" and similar
 """
 PUBLICATION_CONTENT = PUBLICATION_CONFIG
 

@@ -571,39 +571,90 @@ def inspect_slide_accessibility(
     return result
 
 
+# ``release.forbid_placeholders``: text that means a page is unfinished.
+# The list is short on purpose; references/presentation-authoring.md states it.
+PLACEHOLDER_PATTERNS = (
+    r"\b(?:TBC|TBD|TODO|FIXME)\b",
+    r"(?i)\bto be (?:confirmed|added)\b",
+    r"(?i)\[\s*fill[ -]in\b[^\]]*\]",
+    r"(?i)\blorem ipsum\b",
+)
+_METADATA_FIELDS = ("title", "author", "subject", "keywords")
+
+
+def _searchable_text(doc: Any) -> tuple[list[tuple[int, str, list[str]]], dict[str, str]]:
+    """Each page's text and diagram descriptions, and the document metadata.
+
+    Runs of white space become one space, so a marker that wraps across a
+    line break (``DRAFT for\\nhuman verification``) still matches.
+    """
+    pages = [
+        (number, " ".join(page.get_text().split()),
+         [" ".join(value.split()) for value in _page_actual_text_values(doc, page)])
+        for number, page in enumerate(doc, 1)
+    ]
+    metadata = {key: str((doc.metadata or {}).get(key) or "") for key in _METADATA_FIELDS}
+    return pages, metadata
+
+
 def forbidden_text_diagnostics(
     doc: Any, path: Path, patterns: Sequence[str], *, severity: str = "info",
+    code: str = "RK_RELEASE_FORBIDDEN_TEXT",
+    remediation: str = "Remove the marker from the source or set the profile's status, then rebuild; "
+                       "markers belong in a draft profile, not in release text.",
 ) -> list[dict[str, object]]:
-    """Report each configured pattern found in the PDF's extracted text.
+    """Report each configured pattern found in the PDF.
 
-    Page text is whitespace-normalised first, so a marker that wraps across a
-    line break (``DRAFT for\\nhuman verification``) still matches. One
+    The search covers page text, diagram descriptions (``/ActualText``, which
+    text extraction does not return here) and the document metadata. One
     diagnostic per pattern lists every page it occurs on.
     """
-    compiled = [(pattern, re.compile(pattern)) for pattern in patterns]
-    pages: dict[str, list[int]] = {pattern: [] for pattern in patterns}
-    samples: dict[str, str] = {}
-    for page_number, page in enumerate(doc, 1):
-        text = " ".join(page.get_text().split())
-        for pattern, regex in compiled:
-            match = regex.search(text)
-            if match:
-                pages[pattern].append(page_number)
-                samples.setdefault(pattern, match.group(0))
+    pages, metadata = _searchable_text(doc)
     diagnostics = []
-    for pattern, hits in pages.items():
-        if not hits:
+    for pattern in patterns:
+        regex = re.compile(pattern)
+        hits: list[int] = []
+        descriptions: list[int] = []
+        sample: str | None = None
+        for number, text, alternatives in pages:
+            in_text = regex.search(text)
+            in_description = next((match for match in map(regex.search, alternatives) if match), None)
+            match = in_text or in_description
+            if match:
+                hits.append(number)
+                sample = sample or match.group(0)
+            if in_description:
+                descriptions.append(number)
+        fields = []
+        for key, value in metadata.items():
+            match = regex.search(value)
+            if match:
+                fields.append(key)
+                sample = sample or match.group(0)
+        if not hits and not fields:
             continue
-        shown = ", ".join(str(page) for page in hits[:12]) + (", ..." if len(hits) > 12 else "")
+        places = []
+        if hits:
+            shown = ", ".join(str(page) for page in hits[:12]) + (", ..." if len(hits) > 12 else "")
+            places.append(f"appears on {len(hits)} page(s): {shown}")
+        if fields:
+            places.append(f"is in the document metadata: {', '.join(fields)}")
         diagnostics.append(make_diagnostic(
             "publication_validation",
-            f"release text gate: {samples[pattern]!r} (pattern {pattern!r}) appears on {len(hits)} page(s): {shown}",
-            code="RK_RELEASE_FORBIDDEN_TEXT", severity=severity, source={"file": str(path)},
-            remediation="Remove the marker from the source or set the profile's status, then rebuild; "
-                        "markers belong in a draft profile, not in release text.",
-            details={"pattern": pattern, "pages": hits, "match": samples[pattern]},
+            f"release text gate: {sample!r} (pattern {pattern!r}) {' and '.join(places)}",
+            code=code, severity=severity, source={"file": str(path)}, remediation=remediation,
+            details={"pattern": pattern, "pages": hits, "match": sample,
+                     "description_pages": descriptions, "metadata_fields": fields},
         ))
     return diagnostics
+
+
+def placeholder_diagnostics(doc: Any, path: Path, *, severity: str = "info") -> list[dict[str, object]]:
+    """Report unfinished text (``release.forbid_placeholders``)."""
+    return forbidden_text_diagnostics(
+        doc, path, PLACEHOLDER_PATTERNS, severity=severity, code="RK_RELEASE_PLACEHOLDER",
+        remediation="Replace the placeholder with the finished text, or remove the line, then rebuild.",
+    )
 
 
 def _selection_log_for_pdf(path: Path) -> Path | None:
@@ -623,6 +674,7 @@ def inspect(
     require_selection_marker: bool = False,
     forbid_text: Sequence[str] = (),
     forbid_text_severity: str = "info",
+    forbid_placeholders: bool = False,
     slide_lints: bool | None = None,
     release: bool = False,
 ) -> dict:
@@ -634,8 +686,8 @@ def inspect(
 
     ``slide_lints`` runs the presentation render-QA lints
     (``reportkit.slide_lint``); ``None`` runs them when the build log's
-    marker names the presentation type. ``release`` raises box overlaps to
-    errors.
+    marker names the presentation type. ``release`` raises box overlaps and
+    low contrast to errors.
     """
     if fitz is None:
         raise ModuleNotFoundError("PyMuPDF is not installed")
@@ -696,6 +748,8 @@ def inspect(
         )
         diagnostics.extend(marker_result["diagnostics"])
     forbidden = forbidden_text_diagnostics(doc, path, forbid_text, severity=forbid_text_severity) if forbid_text else []
+    if forbid_placeholders:
+        forbidden += placeholder_diagnostics(doc, path, severity=forbid_text_severity)
     diagnostics.extend(forbidden)
     forbidden_blocks = any(item.get("severity") == "error" for item in forbidden)
     selection = marker_result["selection_marker"].get("selection") or {}
@@ -746,11 +800,12 @@ def main() -> int:
     parser.add_argument("--expected-actual-text-value", action="append")
     parser.add_argument("--tagged-pdf-status", choices=("supported", "unsupported"), default="unsupported")
     parser.add_argument("--tagged-pdf-reason", default="")
-    parser.add_argument("--forbid-text", action="append", default=[], help="regular expression that must not occur in the PDF text (repeatable)")
+    parser.add_argument("--forbid-text", action="append", default=[], help="regular expression that must not occur in the PDF text, diagram descriptions or metadata (repeatable)")
+    parser.add_argument("--forbid-placeholders", action="store_true", help="also report unfinished text such as TBC or [fill in]")
     parser.add_argument("--forbid-text-severity", choices=("error", "warning", "info"), default="info")
     parser.add_argument("--slide-lints", choices=("auto", "on", "off"), default="auto",
                         help="presentation render-QA lints; auto runs them when the build log names the presentation type")
-    parser.add_argument("--release", action="store_true", help="release build: box overlaps are errors")
+    parser.add_argument("--release", action="store_true", help="release build: box overlaps and low contrast are errors")
     args = parser.parse_args()
     try:
         if args.slide_accessibility:
@@ -780,6 +835,7 @@ def main() -> int:
                 require_selection_marker=args.require_selection_marker,
                 forbid_text=args.forbid_text,
                 forbid_text_severity=args.forbid_text_severity,
+                forbid_placeholders=args.forbid_placeholders,
                 slide_lints={"auto": None, "on": True, "off": False}[args.slide_lints],
                 release=args.release,
             )

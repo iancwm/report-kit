@@ -1293,9 +1293,11 @@ def _inspect_pdf_stage(
     a failure exit code (report already finalized via ``_fail``).
     """
     inspection_command = [str(renderer), str(SCRIPT_DIR / "inspect_pdf.py"), str(pdf), "--json", str(output / "pdf-inspection.json")]
-    if release_gate and release_gate.get("forbid_text"):
-        for pattern in release_gate["forbid_text"]:
+    if release_gate and (release_gate.get("forbid_text") or release_gate.get("forbid_placeholders")):
+        for pattern in release_gate.get("forbid_text") or []:
             inspection_command.append(f"--forbid-text={pattern}")
+        if release_gate.get("forbid_placeholders"):
+            inspection_command.append("--forbid-placeholders")
         inspection_command += ["--forbid-text-severity", str(release_gate.get("severity", "info"))]
     if release_gate and release_gate.get("severity") == "error":
         # Strict (release) profiles: slide box overlaps become errors.

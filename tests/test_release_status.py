@@ -69,10 +69,10 @@ def test_release_gate_resolves_patterns_and_severity(tmp_path: Path) -> None:
     - "DRAFT"
     - '\\[T\\]'
 """)
-    assert resolve_release(config, "draft") == {"forbid_text": ["DRAFT", r"\[T\]"], "severity": "info"}
+    assert resolve_release(config, "draft") == {"forbid_text": ["DRAFT", r"\[T\]"], "forbid_placeholders": False, "severity": "info"}
     assert resolve_release(config, "release")["severity"] == "error"
     assert resolve_release(config, "final")["severity"] == "error"
-    assert resolve_release(_config(tmp_path, BASE), "release") == {"forbid_text": [], "severity": "error"}
+    assert resolve_release(_config(tmp_path, BASE), "release") == {"forbid_text": [], "forbid_placeholders": False, "severity": "error"}
 
 
 def test_invalid_release_pattern_is_a_configuration_error(tmp_path: Path) -> None:
@@ -150,6 +150,55 @@ def test_inspect_cli_applies_the_profile_release_gate(tmp_path: Path, pattern: s
     assert release.returncode == 3, release.stdout[-2000:] + release.stderr[-2000:]
     payload = json.loads(release.stdout)
     assert [item["code"] for item in payload["diagnostics"] if item["severity"] == "error"] == ["RK_RELEASE_FORBIDDEN_TEXT"]
+
+
+# --- placeholder gate -------------------------------------------------------
+
+def test_placeholder_gate_is_opt_in_and_boolean(tmp_path: Path) -> None:
+    on = _config(tmp_path, BASE + "release:\n  forbid_placeholders: true\n")
+    assert resolve_release(on, "release")["forbid_placeholders"] is True
+    bad = _config(tmp_path, BASE + "release:\n  forbid_placeholders: sometimes\n")
+    with pytest.raises(ValueError, match="must be true or false"):
+        resolve_release(bad, "release")
+
+
+@pytest.mark.parametrize("text", [
+    "Date: TBC", "Owner TBD", "TODO: chart", "FIXME", "Room to be confirmed", "Link To be added",
+    "[fill in the date]", "[Fill-in]", "Lorem ipsum dolor",
+])
+def test_placeholders_block_a_release(tmp_path: Path, text: str) -> None:
+    pdf = _pdf(tmp_path, ["Finished page", text])
+    blocked = inspect(pdf, forbid_placeholders=True, forbid_text_severity="error")
+    assert blocked["passed"] is False
+    assert [(item["code"], item["details"]["pages"]) for item in blocked["diagnostics"]] == [("RK_RELEASE_PLACEHOLDER", [2])]
+    assert inspect(pdf, forbid_placeholders=True, forbid_text_severity="info")["passed"] is True
+    assert inspect(pdf, forbid_text_severity="error")["passed"] is True
+
+
+def test_finished_prose_is_not_a_placeholder(tmp_path: Path) -> None:
+    pdf = _pdf(tmp_path, ["Fill in the form. The rows added later are confirmed. Todos [1]."])
+    assert inspect(pdf, forbid_placeholders=True, forbid_text_severity="error")["passed"] is True
+
+
+def test_text_gate_reads_diagram_descriptions_and_metadata(tmp_path: Path) -> None:
+    fitz = pytest.importorskip("pymupdf", reason="requires PyMuPDF")
+    pdf = tmp_path / "publication.pdf"
+    document = fitz.open()
+    document.new_page().insert_text((20, 40), "Clean page")
+    page = document.new_page()
+    page.insert_text((20, 40), "Visible label")
+    page.clean_contents()
+    xref = page.get_contents()[0]
+    marker = b"\n/Span << /ActualText (Flow chart, owner TBC) >> BDC EMC\n"
+    document.update_stream(xref, document.xref_stream(xref) + marker)
+    document.set_metadata({"title": "DRAFT deck"})
+    document.save(pdf)
+    document.close()
+    result = inspect(pdf, forbid_text=["DRAFT"], forbid_placeholders=True, forbid_text_severity="error")
+    draft, placeholder = result["forbidden_text"]
+    assert draft["pages"] == [] and draft["metadata_fields"] == ["title"]
+    assert placeholder["pages"] == [2] and placeholder["description_pages"] == [2]
+    assert result["passed"] is False
 
 
 # --- footline (TeX) -------------------------------------------------------
