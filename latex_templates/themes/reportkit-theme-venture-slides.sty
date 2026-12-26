@@ -165,6 +165,9 @@
 \renewcommand{\RKTokPresentationLintSparseWords}{30}
 \renewcommand{\RKTokPresentationLintMinTextSize}{8pt}
 \renewcommand{\RKTokPresentationLintUnreadableTextSize}{6pt}
+% Text below LintMinContrast:1 against the colour behind it warns, and fails
+% under release and final.
+\renewcommand{\RKTokPresentationLintMinContrast}{4.5}
 \renewcommand{\RKTokPresentationBodyFont}{\fontsize{13pt}{17pt}\selectfont}
 \renewcommand{\RKTokPresentationCaptionFont}{\fontsize{8pt}{9.6pt}\selectfont}
 \renewcommand{\RKTokPresentationHeroValueFont}{\rkventure@displayface\fontsize{76pt}{78pt}\selectfont}

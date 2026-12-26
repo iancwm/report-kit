@@ -29,7 +29,7 @@ def test_executive_tokens_are_reviewed_not_placeholder_shells() -> None:
         assert "EXPERIMENTAL" not in text
         assert "placeholder" not in text.lower()
     assert "0B7285" in theme
-    assert "C26A2D" in theme
+    assert "9C5420" in theme
     assert 'ACCENT = "#0B7285"' in python_theme
 
 

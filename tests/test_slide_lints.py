@@ -339,3 +339,94 @@ def test_contact_sheet_tiles_pages_at_half_scale(tmp_path: Path) -> None:
     assert abs(sheet.height - (2 * HEIGHT + 3 * 12) * 0.5) <= 1
     with pytest.raises(ValueError):
         render(tmp_path / "deck.pdf", tmp_path / "bad", contact_sheet=True, scale=0)
+
+
+# --- E1: ink extents ------------------------------------------------------
+
+def _bar_label(text: str, baseline_mm: float, x_mm: float = 102):
+    """A clean page with a 3.6 mm bar (40.0-43.6 mm) and a 9 pt label."""
+    doc = pymupdf.open()
+    page = _clean_page(doc)
+    page.draw_rect(pymupdf.Rect(100 * MM, 40 * MM, 140 * MM, 43.6 * MM), color=(0, 0, 0))
+    page.insert_text((x_mm * MM, baseline_mm * MM), text, fontsize=9, fontname="helv")
+    return doc
+
+
+def test_label_inside_a_thin_bar_is_not_an_overlap() -> None:
+    # The font's line box is 4.4 mm tall, so it is taller than the bar; the
+    # letters are 2.3 mm tall and sit inside it.
+    assert "RK_SLIDE_BOX_OVERLAP" not in _lint(_bar_label("Trades", 42.9)[0])
+
+
+@pytest.mark.parametrize(("text", "baseline", "x"), [
+    ("Trades", 41.5, 102),   # capitals cross the top edge
+    ("Trades", 44.6, 102),   # letters cross the bottom edge
+    ("gap", 43.4, 102),      # only the descenders cross the bottom edge
+    ("Trades", 42.9, 134),   # the word crosses the right edge
+])
+def test_label_whose_letters_cross_an_edge_is_an_overlap(text: str, baseline: float, x: float) -> None:
+    found = _lint(_bar_label(text, baseline, x)[0])
+    assert [item["text"] for item in found["RK_SLIDE_BOX_OVERLAP"]["details"]["overlaps"]] == [text]
+
+
+def test_an_operator_is_shorter_than_a_capital() -> None:
+    assert "RK_SLIDE_BOX_OVERLAP" not in _lint(_bar_label("×", 42.0)[0])
+
+
+def test_descender_depth_counts_only_for_descending_letters() -> None:
+    assert "RK_SLIDE_BOX_OVERLAP" not in _lint(_bar_label("Trades", 43.4)[0])
+
+
+# --- E4: contrast ---------------------------------------------------------
+
+def _hex(value: str) -> tuple[float, float, float]:
+    return tuple(int(value[index:index + 2], 16) / 255 for index in (1, 3, 5))
+
+
+def _coloured(text_colour: str, fill: str | None = None, size: float = 11):
+    doc = pymupdf.open()
+    page = _clean_page(doc)
+    if fill:
+        page.draw_rect(pymupdf.Rect(90 * MM, 48 * MM, 150 * MM, 66 * MM), color=None, fill=_hex(fill))
+    page.insert_text((94 * MM, 57 * MM), "Decision label", fontsize=size, fontname="helv", color=_hex(text_colour))
+    return doc
+
+
+@pytest.mark.parametrize(("colour", "fill", "size", "low"), [
+    ("#C26A2D", None, 11, True),         # the old executive amber, 3.89:1
+    ("#9C5420", None, 11, False),        # the current one, 5.67:1
+    ("#9C5420", "#F2F5F8", 11, False),   # on Surface
+    ("#FFFFFF", "#17202A", 11, False),   # white is judged against the box, not the page
+    ("#FFFFFF", "#D8DEE7", 11, True),
+    ("#FFFFFF", None, 11, True),         # invisible text
+    ("#C26A2D", None, 18, False),        # large text needs 3:1
+    ("#D8DEE7", None, 18, True),
+])
+def test_low_contrast_text(colour: str, fill: str | None, size: float, low: bool) -> None:
+    page = _coloured(colour, fill, size)[0]
+    assert ("RK_SLIDE_LOW_CONTRAST" in _lint(page)) is low
+
+
+def test_low_contrast_severity_follows_the_profile() -> None:
+    page = _coloured("#C26A2D")[0]
+    finding = _lint(page)["RK_SLIDE_LOW_CONTRAST"]
+    assert finding["severity"] == "warning"
+    assert finding["details"]["runs"][0]["ratio"] == 3.89
+    assert _lint(page, release=True)["RK_SLIDE_LOW_CONTRAST"]["severity"] == "error"
+
+
+def test_contrast_token_is_read_from_the_log() -> None:
+    config = read_lint_config("REPORTKIT-PRESENTATION-LINT=margin-left 22.0pt; min-contrast 7\n")
+    assert config.min_contrast == 7.0
+    assert read_lint_config("").min_contrast == 4.5
+
+
+def test_low_contrast_skips_an_imported_figure(tmp_path: Path) -> None:
+    figure = pymupdf.open()
+    drawing = figure.new_page(width=120, height=40)
+    drawing.insert_text((10, 25), "Vendor logo", fontsize=11, fontname="tiro", color=_hex("#D8DEE7"))
+    doc = pymupdf.open()
+    page = _clean_page(doc)
+    page.show_pdf_page(pymupdf.Rect(100 * MM, 50 * MM, 140 * MM, 63 * MM), figure, 0)
+    assert "Vendor logo" in page.get_text()
+    assert "RK_SLIDE_LOW_CONTRAST" not in _lint(page)

@@ -6,6 +6,30 @@ tags on this repository, not a published package registry.
 
 ## [Unreleased]
 
+### Added
+- `RK_SLIDE_LOW_CONTRAST`: slide text below 4.5:1 against the colour behind
+  it, or below 3:1 from 14 pt up. A warning; an error on `release`/`final`.
+  Themes set the minimum with `\RKTokPresentationLintMinContrast`.
+- `release.forbid_placeholders: true` fails a release build on unfinished
+  text such as "TBC" or "[fill in]" (`RK_RELEASE_PLACEHOLDER`).
+  `reportkit init` turns it on; existing projects do not change.
+
+### Changed
+- The executive theme's `Decision` amber is darker, `#9C5420` instead of
+  `#C26A2D`, so it can be read at text sizes (5.67:1 on white, was 3.89:1).
+- `release.forbid_text` also searches diagram descriptions and the document
+  metadata. A project whose title or description holds a listed marker now
+  fails its release build.
+
+### Fixed
+- `RK_SLIDE_BOX_OVERLAP` measures letters instead of the font's full line
+  box, so a label that fits inside a thin bar no longer fails a release.
+- `scripts/setup_tex.sh` enables the Libertinus font maps. pdfLaTeX reports
+  failed on a fresh machine without them. The script and its `--check` now
+  also compile a pdfLaTeX document.
+- `references/accessibility-tagging.md` describes how diagram descriptions
+  work today, and what they do not do in an untagged PDF.
+
 ## [1.11.0] - 2026-12-25
 
 1.10.0 was never tagged. Some entries below were already in the commit tagged

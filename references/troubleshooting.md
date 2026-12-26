@@ -12,7 +12,7 @@ Follow the returned `next_step`. Target choice, source mode, request, build repo
 
 ## Check the build environment
 
-On a fresh Debian/Ubuntu host, run `scripts/setup_tex.sh` once before authoring or building. It installs TeX and fonts and compiles editorial and institutional LuaLaTeX smoke documents. On an existing installation, run `scripts/setup_tex.sh --check` to compile the smoke documents without installing packages.
+On a fresh Debian/Ubuntu host, run `scripts/setup_tex.sh` once before authoring or building. It installs TeX and fonts, enables the Libertinus font maps, and compiles editorial and institutional LuaLaTeX smoke documents and a pdfLaTeX technical report. On an existing installation, run `scripts/setup_tex.sh --check` to compile the smoke documents without installing packages.
 
 Run `reportkit doctor --require full-build` from the consumer project's pinned Python environment before promising a compiled PDF. Without `--require`, read and report the actual `MODE:` line:
 

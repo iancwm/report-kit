@@ -160,16 +160,19 @@ Cards in one `cardgrid` row share the height of the row's tallest card, and no c
 | Code | Check | Severity |
 |---|---|---|
 | `RK_SLIDE_TEXT_OUTSIDE` | Text past the side margins, or text that starts in the body and sets its baseline below the body bottom (82 mm) | error |
-| `RK_SLIDE_BOX_OVERLAP` | Two boxes that cross without one containing the other, or a label crossing a box edge | warning; error on `release` and `final` |
+| `RK_SLIDE_BOX_OVERLAP` | Two boxes that cross without one containing the other, or a label whose letters cross a box edge | warning; error on `release` and `final` |
 | `RK_SLIDE_SPARSE` | A content page whose lowest content ends above 55 mm with no bar, or which has fewer than 30 words and no visual | warning |
 | `RK_SLIDE_UNREADABLE_TEXT` | Body text below 6 pt; runs of one or two characters, such as math scripts, and text inside an imported figure only warn | error |
 | `RK_SLIDE_SMALL_TEXT` | Body text below 8 pt | warning |
+| `RK_SLIDE_LOW_CONTRAST` | Text below 4.5:1 against the colour behind it, or below 3:1 from 14 pt up; text inside an imported figure is skipped | warning; error on `release` and `final` |
 | `RK_SLIDE_DUPLICATE_TEXT` | A sentence of four or more words that appears twice on one page | info |
 
-- The theme sets the thresholds as tokens (`LintSparseBottom`, `LintSparseWords`, `LintMinTextSize`, `LintUnreadableTextSize`) and logs them with its margins.
+- The theme sets the thresholds as tokens (`LintSparseBottom`, `LintSparseWords`, `LintMinTextSize`, `LintUnreadableTextSize`, `LintMinContrast`) and logs them with its margins.
 - The footer, the opening slide and divider slides are excluded from the checks that do not apply to them.
 - A bar counts as filling the bottom of the page.
 - Chart hatching drawn under a clip is not a box.
+- The overlap check measures letters, from the baseline to the cap height, plus the descender when a letter has one. A tight one-line label inside a thin bar is fine.
+- The contrast check takes the most common pixel in the text's box as its background, so treat it as a screen, not an accessibility audit.
 - `RK_SLIDE_UNREADABLE_TEXT` usually means the slide body was scaled to fit (`\resizebox`, `adjustbox`). Remove the scaling and split the slide.
 - Slide tables still have their own 9 pt floor, checked when TeX runs (see [Slide tables](#slide-tables)). The 8 pt lint catches anything smaller elsewhere, such as code or diagram labels.
 
@@ -186,6 +189,7 @@ release:
   forbid_text:          # regular expressions; single-quote any backslash
     - "DRAFT"
     - '\[T\]'
+  forbid_placeholders: true
 profiles:
   draft:
     publication:
@@ -205,10 +209,16 @@ profiles:
 - `reportkit check` reports `RK_STATUS_IN_SOURCE` (info) when a direct-TeX
   source hard-codes a draft marker in `\setreportkitversion` and the profile
   sets no status.
-- After every build, the PDF text is searched for each `forbid_text`
-  pattern. A match is `RK_RELEASE_FORBIDDEN_TEXT`: an error that fails the
+- After every build, each `forbid_text` pattern is searched for in the page
+  text, the diagram descriptions and the document metadata (title, author,
+  subject, keywords). A match is `RK_RELEASE_FORBIDDEN_TEXT`: an error that fails the
   build under the `release` and `final` profiles, and information in the
   build report otherwise. The engine has no default patterns.
+- `forbid_placeholders: true` searches the same places for unfinished text:
+  `TBC`, `TBD`, `TODO`, `FIXME`, "to be confirmed", "to be added",
+  "[fill in …]" and "lorem ipsum". A match is `RK_RELEASE_PLACEHOLDER`, with
+  the same severities. `reportkit init` turns it on for new projects; an
+  existing project without the key is not checked.
 
 <!-- REPORTKIT-CONTRACT:START -->
 ## Generated primitive contract
