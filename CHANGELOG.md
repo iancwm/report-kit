@@ -6,6 +6,8 @@ tags on this repository, not a published package registry.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-26
+
 ### Added
 - `RK_SLIDE_LOW_CONTRAST`: slide text below 4.5:1 against the colour behind
   it, or below 3:1 from 14 pt up. A warning; an error on `release`/`final`.

@@ -1,4 +1,4 @@
-% ReportKit v1.11.0 -- core document class
+% ReportKit v1.12.0 -- core document class
 % Project-local technical report grammar.
 % v1.1 adds structural pagination guards for section openings and diagrams.
 % v1.6 introduces a theme/publication-type architecture: typography,
@@ -47,7 +47,7 @@
 % release commit, matching version.py's REPORTKIT_VERSION (see
 % test_agent_contract.py's test_toolchain_fingerprint_and_release_version_are_stable).
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesClass{reportkit}[2026/12/25 v1.11.0 ReportKit technical report class]
+\ProvidesClass{reportkit}[2026/12/26 v1.12.0 ReportKit technical report class]
 
 % -----------------------------------------------------------------------------
 % Theme / publication-type selection

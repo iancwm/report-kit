@@ -150,7 +150,7 @@ def test_context_is_versioned_filterable_and_legacy_compatible() -> None:
     context = build_context(REPO, kinds=["chart"], publication_type="equity-research")
     assert context["schema_version"] == "1.0.0"
     assert context["contract_version"] == "1.3.0"
-    assert context["reportkit_version"] == "1.11.0"
+    assert context["reportkit_version"] == "1.12.0"
     assert context["selection"] == {
         "publication_type": "equity-research", "requested_theme": "institutional-research",
         "requested_name": "institutional-research",
@@ -553,7 +553,7 @@ def test_toolchain_fingerprint_and_release_version_are_stable() -> None:
     assert set(lock["apt_packages"]) == set(lock["apt_package_versions"])
     fingerprint = toolchain_fingerprint(lock)
     assert fingerprint == "6e0fc8ea7889634d3c337eacc4e4f68adb10c2c968e2e7e683f5c24de07408e5"
-    assert REPORTKIT_VERSION == "1.11.0"
+    assert REPORTKIT_VERSION == "1.12.0"
     assert generate_registry(REPO)["class_version"] == REPORTKIT_VERSION
     assert load_toolchain_lock(REPO)["apt_package_versions"]
     dockerfile = (REPO / "toolchain" / "Dockerfile").read_text()
